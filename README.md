@@ -785,3 +785,18 @@ WEBHOOK_SIGNING_SECRET=...
 ```
 
 Wenn Railway trotzdem fehlschlägt, bitte die Logs ab der ersten Zeile nach `Nixpacks build` bzw. `npm run build` schicken. Vercel-Installfehler und Railway-Buildfehler können unterschiedliche Ursachen haben.
+
+## Stage 15: Vercel/Railway Node 24 deployment fix
+
+This fullbuild includes deployment hardening for Vercel and Railway:
+
+- Node.js is pinned to `24.x` in `package.json`.
+- The npm package-manager pin was removed to avoid hosted-builder npm/Corepack conflicts.
+- `.npmrc` and provider install commands explicitly use `https://registry.npmjs.org/`.
+- `package-lock.json` tarball URLs were normalized to the public npm registry.
+- Vercel uses `npm ci --registry=https://registry.npmjs.org/ --no-audit --no-fund --prefer-online`.
+- Railway/Nixpacks uses `nodejs_24` and the same install command.
+- `next start` binds to `${PORT:-3000}` for Railway.
+
+If Vercel still says "No Next.js version detected", check that the Vercel Root Directory is the repository root and trigger "Redeploy without Build Cache".
+
