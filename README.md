@@ -758,3 +758,30 @@ Codeseitig vorbereitet sind Datenminimierung, rollenbasierte Sichtbarkeit, GPS n
 ### Ehrlicher Produktionsstatus
 
 Der Code ist deutlich produktionsnäher. Eine echte 99%-Abnahme ist aber erst möglich, wenn Supabase, Storage, Auth-User je Rolle, RLS mit echten JWTs, E-Mail-Provider und Deployment live verbunden und geprüft wurden.
+
+## Stage 14: Railway Deploy Fix
+
+Dieser Stand ist weiterhin ein Fullbuild. Zusätzlich zu den Vercel-Fixes enthält er Railway/Nixpacks-Konfiguration:
+
+- `railway.json` mit Nixpacks-Builder, Build Command und Railway-Startcommand
+- `nixpacks.toml` mit Node 20, `npm ci --no-audit --no-fund`, Build und Start
+- `Procfile` als Fallback für Web-Prozess
+- `package.json` Script `start:railway` nutzt Railway `$PORT`
+
+Railway Env Vars mindestens:
+
+```env
+NODE_ENV=production
+NEXT_PUBLIC_APP_URL=https://deine-railway-domain.up.railway.app
+NEXT_PUBLIC_BACKEND_MODE=supabase-pilot
+DEMO_FALLBACK=disabled
+AUTH_GUARD=strict
+PROOF_ENFORCEMENT_MODE=strict
+NEXT_PUBLIC_PROOF_ENFORCEMENT_MODE=strict
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...
+WEBHOOK_SIGNING_SECRET=...
+```
+
+Wenn Railway trotzdem fehlschlägt, bitte die Logs ab der ersten Zeile nach `Nixpacks build` bzw. `npm run build` schicken. Vercel-Installfehler und Railway-Buildfehler können unterschiedliche Ursachen haben.
