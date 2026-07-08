@@ -16,6 +16,7 @@ create type lead_status as enum ('new', 'contacted', 'demo_scheduled', 'offer_se
 
 create table organizations (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   name text not null,
   type organization_type not null default 'cleaning_company',
   branding jsonb not null default '{}',
@@ -36,6 +37,7 @@ create table organizations (
 
 create table profiles (
   id uuid primary key,
+  external_id text unique,
   full_name text not null,
   email text not null unique,
   default_language text not null default 'de',
@@ -72,6 +74,7 @@ create table permissions (
 
 create table customers (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   name text not null,
   contact_name text,
@@ -84,6 +87,7 @@ create table customers (
 
 create table objects (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   customer_id uuid references customers(id) on delete set null,
   name text not null,
@@ -100,6 +104,7 @@ create table objects (
 
 create table object_areas (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   object_id uuid not null references objects(id) on delete cascade,
   name text not null,
@@ -109,6 +114,7 @@ create table object_areas (
 
 create table checklists (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   object_id uuid references objects(id) on delete cascade,
   name text not null,
@@ -119,6 +125,7 @@ create table checklists (
 
 create table checklist_tasks (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   checklist_id uuid not null references checklists(id) on delete cascade,
   area_id uuid references object_areas(id) on delete set null,
@@ -161,6 +168,7 @@ create table assignments (
 
 create table shifts (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   object_id uuid not null references objects(id) on delete cascade,
   assigned_employee_id uuid references profiles(id),
@@ -180,6 +188,7 @@ create table shifts (
 
 create table shift_tasks (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   shift_id uuid not null references shifts(id) on delete cascade,
   checklist_task_id uuid not null references checklist_tasks(id),
@@ -230,6 +239,7 @@ create table storage_files (
 
 create table photos (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   shift_id uuid not null references shifts(id) on delete cascade,
   task_id uuid references shift_tasks(id) on delete set null,
@@ -259,6 +269,7 @@ create table voice_notes (
 
 create table defects (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   shift_id uuid references shifts(id) on delete set null,
   object_id uuid not null references objects(id) on delete cascade,
@@ -307,6 +318,7 @@ create table customer_ratings (
 
 create table reports (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   shift_id uuid not null references shifts(id) on delete cascade,
   status report_status not null default 'draft',
@@ -314,6 +326,7 @@ create table reports (
   summary text,
   customer_visible boolean not null default false,
   created_at timestamptz not null default now(),
+  approved_at timestamptz,
   sent_at timestamptz
 );
 
@@ -352,6 +365,7 @@ create table notification_preferences (
 
 create table signatures (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
   organization_id uuid not null references organizations(id) on delete cascade,
   shift_id uuid not null references shifts(id) on delete cascade,
   storage_file_id uuid references storage_files(id),
@@ -367,6 +381,7 @@ create table audit_logs (
   action_type text not null,
   entity_type text not null,
   entity_id uuid,
+  entity_external_id text,
   before_value jsonb,
   after_value jsonb,
   ip_address inet,
@@ -451,6 +466,8 @@ create table support_tickets (
 
 create table leads (
   id uuid primary key default uuid_generate_v4(),
+  external_id text unique,
+  organization_id uuid references organizations(id) on delete set null,
   name text not null,
   company text not null,
   email text not null,

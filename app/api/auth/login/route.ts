@@ -1,0 +1,66 @@
+import { NextResponse } from "next/server";
+import { demoUsers, getDemoUserByEmail, roleHome } from "@/lib/auth";
+import { encodeSession, makeSession, SESSION_COOKIE } from "@/lib/session";
+import { supabaseAuthPassword, supabaseRest } from "@/lib/supabase-rest";
+import type { Role, UserProfile } from "@/lib/types";
+import { canUseDemoFallback } from "@/lib/runtime-mode";
+
+function responseWithSession(profile: UserProfile, mode: "demo" | "supabase", accessToken?: string) {
+  const session = makeSession(profile, mode, accessToken);
+  const response = NextResponse.json({ ok: true, mode, user: profile, redirectTo: roleHome[profile.role] });
+  response.cookies.set(SESSION_COOKIE, encodeSession(session), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 8
+  });
+  return response;
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "");
+  const requestedMode = String(body.mode || "auto");
+
+  const demoUser = getDemoUserByEmail(email) || demoUsers.find((item) => item.email === email);
+  const demoAllowed = canUseDemoFallback();
+  if ((requestedMode === "demo" || email.endsWith(".demo")) && demoUser && password === "demo1234") {
+    if (!demoAllowed) return NextResponse.json({ ok: false, message: "Demo-Login ist im Produktivmodus deaktiviert." }, { status: 403 });
+    return responseWithSession(demoUser, "demo");
+  }
+
+  if (requestedMode !== "demo") {
+    try {
+      const auth = await supabaseAuthPassword(email, password);
+      const profiles = await supabaseRest<Array<{ id: string; full_name?: string; email: string; language?: UserProfile["language"] }>>(`/rest/v1/profiles?id=eq.${auth.user.id}&select=id,full_name,email,language`, {
+        headers: { authorization: `Bearer ${auth.access_token}` }
+      }, false);
+      const memberships = await supabaseRest<Array<{ organization_id: string; role: Role }>>(`/rest/v1/organization_members?user_id=eq.${auth.user.id}&active=eq.true&select=organization_id,role`, {
+        headers: { authorization: `Bearer ${auth.access_token}` }
+      }, false);
+      const membership = memberships[0];
+      if (!membership) throw new Error("Kein aktives Organisationsprofil gefunden.");
+      const profile: UserProfile = {
+        id: auth.user.id,
+        name: profiles[0]?.full_name || auth.user.email || email,
+        email: auth.user.email || email,
+        role: membership.role,
+        organizationId: membership.organization_id,
+        language: profiles[0]?.language || "de"
+      };
+      return responseWithSession(profile, "supabase", auth.access_token);
+    } catch (error) {
+      if (!demoUser) {
+        return NextResponse.json({ ok: false, message: error instanceof Error ? error.message : "Login fehlgeschlagen." }, { status: 401 });
+      }
+    }
+  }
+
+  if (demoUser && password === "demo1234") {
+    if (!demoAllowed) return NextResponse.json({ ok: false, message: "Demo-Fallback ist deaktiviert. Bitte echten Supabase-Login verwenden." }, { status: 403 });
+    return responseWithSession(demoUser, "demo");
+  }
+  return NextResponse.json({ ok: false, message: "Ungültige Zugangsdaten. Demo-Passwort: demo1234." }, { status: 401 });
+}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { appConfig } from "@/lib/config";
 import { activities, checklist, defects } from "@/lib/demo-data";
+import { AppViewport, PhoneFrame } from "./device-frame";
 import { Badge, ButtonLink, Card, ProgressBar, Section } from "./ui";
 import { LeadForm } from "./lead-form";
 
@@ -31,7 +32,7 @@ function LandingNav() {
     <header className="sticky top-0 z-30 border-b border-white/60 bg-white/80 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-teal-500 font-black text-white">CC</div>
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-teal-500 font-black text-white shadow-lg shadow-sky-500/20">CC</div>
           <div>
             <p className="font-black text-slate-950">{appConfig.productName}</p>
             <p className="text-xs text-slate-500">{appConfig.alternateName} ready</p>
@@ -61,7 +62,12 @@ function Hero() {
           <ButtonLink href="#kontakt" variant="secondary">Kostenloses Erstgespräch</ButtonLink>
           <ButtonLink href="/customer/reports" variant="ghost">Beispielbericht ansehen</ButtonLink>
         </div>
-        <p className="mt-6 text-sm text-slate-500">Keine versteckte Überwachung: GPS nur optional beim Check-in/Check-out.</p>
+        <div className="mt-6 flex flex-wrap gap-3 text-sm text-slate-500">
+          <span className="metric-pill">QR-Check-in</span>
+          <span className="metric-pill">Pflichtfotos</span>
+          <span className="metric-pill">Kundenberichte</span>
+          <span className="metric-pill">ohne Dauertracking</span>
+        </div>
       </div>
       <HeroVisual />
     </section>
@@ -71,29 +77,38 @@ function Hero() {
 function HeroVisual() {
   return (
     <div className="relative">
-      <div className="absolute -right-4 -top-4 h-32 w-32 rounded-full bg-teal-200/60 blur-2xl" />
-      <div className="absolute -bottom-4 -left-4 h-40 w-40 rounded-full bg-sky-200/60 blur-2xl" />
-      <div className="relative grid gap-5 lg:grid-cols-[.72fr_1fr]">
-        <div className="rounded-[2.2rem] border border-slate-200 bg-slate-950 p-3 shadow-soft">
-          <div className="rounded-[1.7rem] bg-white p-4">
-            <div className="mb-4 flex items-center justify-between">
-              <p className="font-black">ObjektCheck</p><Badge tone="success">online</Badge>
+      <div className="absolute -right-6 -top-6 h-36 w-36 rounded-full bg-teal-200/70 blur-3xl" />
+      <div className="absolute -bottom-6 -left-6 h-40 w-40 rounded-full bg-sky-200/70 blur-3xl" />
+      <div className="relative grid items-center gap-6 lg:grid-cols-[.95fr_1.05fr]">
+        <PhoneFrame className="hero-phone-wide lg:-rotate-3">
+          <AppViewport>
+            <div className="phone-status-bar"><span>09:41</span><span>5G · 100%</span></div>
+            <div className="app-topbar"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-wide text-sky-600">CleanCheck</p><h3 className="text-lg font-black text-slate-950">Heutige Einsätze</h3></div><Badge tone="success">online</Badge></div></div>
+            <div className="px-4 py-4">
+              <div className="rounded-[28px] bg-gradient-to-r from-sky-500 to-teal-500 p-5 text-white shadow-lg shadow-sky-500/20">
+                <p className="text-sm text-white/80">Heute · Europe/Berlin</p>
+                <h4 className="mt-2 text-3xl font-black">Büro Müller GmbH</h4>
+                <p className="mt-1 text-sm text-white/90">08:00–09:15 · Bahnhofstraße 15</p>
+              </div>
+              <div className="mt-4 rounded-[28px] border border-slate-200 bg-white p-4 shadow-card">
+                <div className="flex items-center justify-between"><p className="text-sm font-semibold text-slate-500">Fortschritt</p><Badge tone="info">3 / 5</Badge></div>
+                <div className="mt-3"><ProgressBar value={64} /></div>
+                <div className="mt-4 space-y-2">
+                  {checklist.tasks.slice(0, 4).map((task, idx) => (
+                    <div key={task.id} className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-3 text-sm">
+                      <span className={`grid h-8 w-8 place-items-center rounded-2xl font-black ${idx < 2 ? "bg-teal-500 text-white" : "bg-white text-slate-400 ring-1 ring-slate-200"}`}>{idx < 2 ? "✓" : idx + 1}</span>
+                      <span className="font-semibold text-slate-700">{task.title}</span>
+                    </div>
+                  ))}
+                </div>
+                <button className="mt-4 w-full rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 py-3.5 text-sm font-bold text-white">Geführten Modus öffnen</button>
+              </div>
             </div>
-            <Card className="p-4 shadow-none">
-              <p className="text-sm text-slate-500">Büro Müller GmbH</p>
-              <p className="font-bold">Bahnhofstraße 15</p>
-              <p className="mt-1 text-xs text-slate-500">Heute · 08:00–09:15</p>
-            </Card>
-            <div className="my-4"><ProgressBar value={72} /></div>
-            <div className="space-y-2">
-              {checklist.tasks.slice(0, 4).map((task, idx) => <div key={task.id} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 text-sm"><span className={`flex h-6 w-6 items-center justify-center rounded-full ${idx < 3 ? "bg-teal-500 text-white" : "bg-white text-slate-400 ring-1 ring-slate-200"}`}>{idx < 3 ? "✓" : ""}</span>{task.title}</div>)}
-            </div>
-            <button className="mt-4 w-full rounded-2xl bg-sky-500 py-3 text-sm font-bold text-white">Einsatz abschließen</button>
-          </div>
-        </div>
+          </AppViewport>
+        </PhoneFrame>
         <div className="space-y-5 self-center">
-          <Card>
-            <div className="flex items-center justify-between"><div><p className="text-sm text-slate-500">Kunden-Dashboard</p><h3 className="text-xl font-bold">Leistung auf einen Blick</h3></div><Badge tone="info">PDF verfügbar</Badge></div>
+          <Card className="glass-panel">
+            <div className="flex items-center justify-between gap-3"><div><p className="text-sm text-slate-500">Kunden-Dashboard</p><h3 className="text-xl font-black">Leistung auf einen Blick</h3></div><Badge tone="info">PDF verfügbar</Badge></div>
             <div className="mt-5 grid grid-cols-3 gap-3">
               <MiniKpi label="Aufgaben" value="7/7" />
               <MiniKpi label="Fotos" value="3" />
@@ -103,7 +118,13 @@ function HeroVisual() {
           <Card>
             <p className="text-sm font-semibold text-slate-500">Live-Aktivitäten</p>
             <div className="mt-4 space-y-3">
-              {activities.slice(0, 4).map((activity) => <div key={activity.id} className="flex items-center gap-3 text-sm"><span className="h-2 w-2 rounded-full bg-teal-500" /><span className="font-semibold text-slate-700">{activity.timestamp}</span><span className="text-slate-500">{activity.label}</span></div>)}
+              {activities.slice(0, 4).map((activity) => (
+                <div key={activity.id} className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm">
+                  <span className="h-2 w-2 rounded-full bg-teal-500" />
+                  <span className="font-semibold text-slate-700">{activity.timestamp}</span>
+                  <span className="text-slate-500">{activity.label}</span>
+                </div>
+              ))}
             </div>
           </Card>
         </div>
@@ -120,18 +141,31 @@ function Problem() {
 }
 
 function Solution() {
-  const steps = ["QR-Code am Objekt scannen", "Aufgaben abhaken", "Fotos und Mängel dokumentieren", "Einsatz abschließen", "Auftraggeber erhält Bericht"];
-  return <Section eyebrow="Ablauf" title="Vom Check-in bis zum Kundenbericht in fünf Schritten."><div className="grid gap-4 md:grid-cols-5">{steps.map((step, idx) => <Card key={step} className="relative"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-50 font-black text-sky-600">{idx + 1}</div><p className="font-bold text-slate-950">{step}</p></Card>)}</div></Section>;
+  const columns = [
+    { title: "Vor Ort", items: ["QR-Check-in oder Einsatzauswahl", "Checklisten mit Pflichtaufgaben", "Foto-, Audio- und Signaturnachweise"] },
+    { title: "Im Team", items: ["Mängel- und Maßnahmenprozess", "Eskalationen und Freigaben", "Offline-Queue und Nachweisscore"] },
+    { title: "Für Auftraggeber", items: ["Kundenportal", "professionelle PDF-Berichte", "objektbezogene Transparenz"] }
+  ];
+  return <Section eyebrow="Lösung" title="Vom Objekt bis zum Bericht in einem System."><div className="grid gap-5 lg:grid-cols-3">{columns.map((column)=><Card key={column.title}><h3 className="text-xl font-black text-slate-950">{column.title}</h3><ul className="mt-4 space-y-3 text-sm text-slate-600">{column.items.map((item)=><li key={item} className="flex gap-3"><span className="text-teal-600">✓</span>{item}</li>)}</ul></Card>)}</div></Section>;
 }
 
 function Features() {
-  const items = ["QR-Code Check-in", "digitale Checklisten", "Fotodokumentation", "Vorher-/Nachher-Fotos", "Mängelmanagement", "GPS Check-in/Check-out", "digitale Unterschrift", "Kunden-Dashboard", "PDF-Berichte", "KI-Zusammenfassungen", "mehrsprachige Mitarbeiter-App", "E-Mail, Push, WhatsApp, SMS und In-App vorbereitet"];
-  return <Section id="funktionen" eyebrow="Funktionen" title="Alles, was aus Objektservice einen prüfbaren Nachweis macht."><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{items.map((item) => <Card key={item} className="flex items-start gap-4"><span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-600">✓</span><p className="font-semibold text-slate-800">{item}</p></Card>)}</div></Section>;
+  const featureCards = [
+    ["QR-Check-in", "Objekt starten per QR-Code oder zugewiesenem Einsatz."],
+    ["Guided Flow", "Mitarbeiter werden Schritt für Schritt durch den Einsatz geführt."],
+    ["Pflichtnachweise", "Fotos, Signatur und Aufgabenabschluss können strikt geprüft werden."],
+    ["Mängelmanagement", "Mängel werden zu Maßnahmen, Fristen und Zusatzleistungen."],
+    ["Kundenportal", "Berichte, Mängel und offene Aktionen für Auftraggeber."],
+    ["PDF & Snapshots", "Berichte werden sauber als Nachweis und Snapshot gespeichert."],
+    ["Offline-Queue", "Aktionen bleiben bei schlechtem Empfang nicht hängen."],
+    ["Produktionsreife", "Readiness-Checks, Security Matrix und RLS-Testplan vorbereitet."]
+  ];
+  return <Section id="funktionen" title="Die wichtigsten Funktionen für den operativen Alltag."><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{featureCards.map(([title, text]) => <Card key={title}><h3 className="font-black text-slate-950">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-500">{text}</p></Card>)}</div></Section>;
 }
 
 function TargetGroups() {
   const groups = [
-    ["Reinigungsfirmen", "Professionelle Berichte statt Diskussionen über erledigte Leistungen."],
+    ["Reinigungsfirmen", "Leistung objektbezogen nachweisen und professioneller auftreten."],
     ["Hausmeisterdienste", "Kontrollen, Mängel und Sonderleistungen sauber dokumentieren."],
     ["Facility Services", "Mehrere Objekte, Teams und Auftraggeber zentral steuern."],
     ["Ferienwohnungsservices", "Vorher-/Nachher-Nachweise und Schäden direkt beim Wechsel erfassen."],
@@ -142,7 +176,7 @@ function TargetGroups() {
 }
 
 function EmployeeAppSection() {
-  return <Section title="Einfach genug für den Alltag vor Ort." subtitle="Die Mitarbeiter-App ist mobile-first, mit großen Touch-Flächen, klarer Checkliste, Foto-Upload, Mangelmeldung, Sprachnotiz und Offline-/Sync-Hinweisen."><div className="grid gap-6 lg:grid-cols-2"><Card className="p-5"><div className="rounded-[2rem] border border-slate-200 bg-slate-50 p-4"><div className="rounded-[1.5rem] bg-white p-5"><p className="text-sm font-bold text-sky-600">ObjektCheck</p><h3 className="mt-2 text-2xl font-black">Büro Müller GmbH</h3><p className="text-sm text-slate-500">Bahnhofstraße 15 · Heute 08:00</p><div className="my-5"><ProgressBar value={72} /></div>{checklist.tasks.map((task, idx) => <div key={task.id} className="mb-3 flex items-center justify-between rounded-2xl border border-slate-100 p-4"><span className="font-semibold">{task.title}</span><span className={idx < 3 ? "text-teal-600" : "text-slate-300"}>{idx < 3 ? "✓" : "○"}</span></div>)}<button className="mt-2 w-full rounded-2xl bg-sky-500 py-4 font-bold text-white">Einsatz abschließen</button></div></div></Card><Card><h3 className="text-xl font-bold">Mitarbeiter-Flow</h3><ul className="mt-4 space-y-3 text-sm text-slate-600">{["Heutige Einsätze sehen", "QR-Code scannen oder Demo-QR simulieren", "Check-in mit Zeitstempel und optional GPS", "Pflichtfotos, Vorher-/Nachher-Fotos und Mängel erfassen", "Sprachnotiz aufnehmen und Einsatz abschließen", "Synchronisationsstatus bei schlechtem Empfang anzeigen"].map((item) => <li key={item} className="flex gap-3"><span className="text-teal-600">✓</span>{item}</li>)}</ul></Card></div></Section>;
+  return <Section title="Einfach genug für den Alltag vor Ort." subtitle="Die Mitarbeiter-App ist mobile-first, mit großen Touch-Flächen, klarer Checkliste, Foto-Upload, Mangelmeldung, Sprachnotiz und Offline-/Sync-Hinweisen."><div className="grid items-center gap-8 lg:grid-cols-[.88fr_1.12fr]"><PhoneFrame><AppViewport><div className="phone-status-bar"><span>09:41</span><span>5G · 91%</span></div><div className="app-topbar"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-wide text-sky-600">Geführter Einsatzmodus</p><h3 className="text-lg font-black">Schritt 3 von 5</h3></div><Badge tone="warning">Nachweis fehlt</Badge></div></div><div className="px-4 py-4"><div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-card"><h4 className="text-2xl font-black">Waschbecken reinigen</h4><p className="mt-1 text-sm text-slate-500">Sanitärbereich · ca. 3 Minuten</p><p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">Armaturen und Waschbecken reinigen und trocken nachwischen. Nachher-Foto Pflicht.</p><div className="mt-4 rounded-2xl bg-amber-50 p-3 text-sm font-bold text-amber-800">Nachher-Foto Pflicht · 0 / 1 vorhanden</div><button className="mt-4 w-full rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 py-3.5 font-bold text-white">Foto hinzufügen</button><button className="mt-3 w-full rounded-2xl bg-teal-500 py-3.5 font-bold text-white">Erledigt & weiter</button><div className="mt-4 grid grid-cols-2 gap-2">{["Defekt","Fehlt","Verschmutzt","Zusatzleistung"].map((item)=><div key={item} className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-center text-xs font-bold text-slate-600">{item}</div>)}</div></div></div></AppViewport></PhoneFrame><Card><h3 className="text-xl font-black">Mitarbeiter-Flow</h3><ul className="mt-4 space-y-3 text-sm text-slate-600">{["Heutige Einsätze sehen", "QR-Code scannen oder Objekt ohne QR aus zugewiesenem Einsatz öffnen", "Check-in mit Zeitstempel und optional GPS", "Pflichtfotos, Vorher-/Nachher-Fotos und Mängel erfassen", "Sprachnotiz aufnehmen und Einsatz abschließen", "Synchronisationsstatus bei schlechtem Empfang anzeigen"].map((item) => <li key={item} className="flex gap-3"><span className="text-teal-600">✓</span>{item}</li>)}</ul></Card></div></Section>;
 }
 
 function CustomerDashboardSection() {

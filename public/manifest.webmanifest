@@ -1,0 +1,12 @@
+{
+  "name": "CleanCheck",
+  "short_name": "CleanCheck",
+  "description": "Digitaler Nachweis für Reinigung, Objektservice und Hausmeistereinsätze.",
+  "start_url": "/employee",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0284c7",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

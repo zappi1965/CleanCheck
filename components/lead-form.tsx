@@ -17,11 +17,23 @@ export function saveLeads(leads: Lead[]) {
   if (typeof window !== "undefined") window.localStorage.setItem("cleancheck_leads", JSON.stringify(leads));
 }
 
+async function fetchLeads(): Promise<Lead[]> {
+  try {
+    const response = await fetch("/api/leads", { cache: "no-store" });
+    if (!response.ok) throw new Error("Leads konnten nicht geladen werden.");
+    const leads = await response.json() as Lead[];
+    saveLeads(leads);
+    return leads;
+  } catch {
+    return getStoredLeads();
+  }
+}
+
 export function LeadForm({ compact = false }: { compact?: boolean }) {
   const [done, setDone] = useState(false);
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>(["QR-Check-in", "Fotodokumentation"]);
 
-  function submit(formData: FormData) {
+  async function submit(formData: FormData) {
     const lead: Lead = {
       id: `lead-${Date.now()}`,
       name: String(formData.get("name") || ""),
@@ -37,8 +49,15 @@ export function LeadForm({ compact = false }: { compact?: boolean }) {
       status: "Neu",
       createdAt: new Date().toISOString()
     };
-    const next = [lead, ...getStoredLeads()];
-    saveLeads(next);
+    try {
+      const response = await fetch("/api/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...lead, privacyAccepted: true }) });
+      const saved = response.ok ? await response.json() as Lead : lead;
+      const next = [saved, ...getStoredLeads().filter((item) => item.id !== saved.id)];
+      saveLeads(next);
+    } catch {
+      const next = [lead, ...getStoredLeads()];
+      saveLeads(next);
+    }
     setDone(true);
   }
 
@@ -91,11 +110,12 @@ export function LeadForm({ compact = false }: { compact?: boolean }) {
 
 export function useLeads() {
   const [leads, setLeads] = useState<Lead[]>(seedLeads);
-  useEffect(() => setLeads(getStoredLeads()), []);
+  useEffect(() => { fetchLeads().then(setLeads); }, []);
   function updateLead(id: string, patch: Partial<Lead>) {
     setLeads((current) => {
       const next = current.map((lead) => lead.id === id ? { ...lead, ...patch } : lead);
       saveLeads(next);
+      fetch("/api/leads", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, patch }) }).catch(() => undefined);
       return next;
     });
   }

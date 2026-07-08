@@ -1,3 +1,3 @@
 import { DashboardShell, adminNav } from "@/components/app-shell";
-import { ModulePage } from "@/components/dashboard-widgets";
-export default function Page() { return <DashboardShell title="Mitarbeiter" subtitle="Rollen, Sprachen, Zuweisungen und Berechtigungen." nav={adminNav} active="/admin/employees"><ModulePage title="Mitarbeiter" description="Rollen, Sprachen, Zuweisungen und Berechtigungen." /></DashboardShell>; }
+import { AdminCrudByResource } from "@/components/admin-crud";
+export default function Page() { return <DashboardShell title="Mitarbeiter" subtitle="Mitarbeiter einladen, Rollen, Sprache und Objektzugriffe verwalten." nav={adminNav} active="/admin/employees"><AdminCrudByResource resource="employees" /></DashboardShell>; }

@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  --background: 248 250 252;
+  --background: 246 248 252;
   --foreground: 15 23 42;
   --brand: 14 165 233;
   --mint: 20 184 166;
@@ -12,35 +12,208 @@
 html { scroll-behavior: smooth; }
 body {
   min-height: 100vh;
-  background: rgb(var(--background));
   color: rgb(var(--foreground));
+  background:
+    radial-gradient(circle at top left, rgba(14, 165, 233, .08), transparent 28%),
+    radial-gradient(circle at right 10%, rgba(20, 184, 166, .08), transparent 24%),
+    rgb(var(--background));
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-::selection { background: rgba(20,184,166,.2); }
+* { -webkit-tap-highlight-color: transparent; }
+
+::selection { background: rgba(20, 184, 166, .18); }
 
 .card {
-  @apply rounded-3xl border border-slate-200/80 bg-white shadow-card;
+  @apply rounded-[28px] border border-slate-200/85 bg-white shadow-card;
 }
 
 .soft-gradient {
   background:
-    radial-gradient(circle at 15% 15%, rgba(14, 165, 233, .16), transparent 26%),
-    radial-gradient(circle at 85% 12%, rgba(20, 184, 166, .18), transparent 24%),
+    radial-gradient(circle at 9% 8%, rgba(14, 165, 233, .14), transparent 28%),
+    radial-gradient(circle at 87% 9%, rgba(20, 184, 166, .16), transparent 24%),
     linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
 }
 
 .app-gradient {
   background:
-    radial-gradient(circle at 20% 0%, rgba(14, 165, 233, .12), transparent 28%),
-    radial-gradient(circle at 100% 10%, rgba(20, 184, 166, .12), transparent 26%),
-    #f8fafc;
+    radial-gradient(circle at 18% 0%, rgba(14, 165, 233, .11), transparent 24%),
+    radial-gradient(circle at 100% 8%, rgba(20, 184, 166, .12), transparent 24%),
+    linear-gradient(180deg, #f8fafc 0%, #eef6fb 100%);
 }
 
 .touch-target { min-height: 48px; }
 
+button, input, select, textarea { @apply outline-none; }
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  @apply ring-4 ring-sky-100 ring-offset-2 ring-offset-white;
+}
+
+input, select, textarea { @apply transition placeholder:text-slate-400; }
+input:hover, select:hover, textarea:hover { @apply border-slate-300; }
+
+table { border-collapse: separate; border-spacing: 0; }
+thead th { @apply sticky top-0 bg-slate-50/95 backdrop-blur; }
+
+.shadow-glow { box-shadow: 0 20px 60px rgba(14,165,233,.16); }
+.metric-pill { @apply rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm; }
+.section-grid { @apply grid gap-4 lg:gap-6; }
+.glass-panel { @apply rounded-[28px] border border-white/60 bg-white/75 backdrop-blur; box-shadow: 0 20px 60px rgba(15, 23, 42, .08); }
+.surface-muted { @apply rounded-3xl bg-slate-50 ring-1 ring-slate-200/80; }
+
+.premium-card {
+  @apply rounded-[32px] border border-white/70 bg-white/85 shadow-card backdrop-blur;
+  box-shadow: 0 22px 70px rgba(15, 23, 42, .08);
+}
+
+.premium-grid-bg {
+  background-image:
+    linear-gradient(rgba(14, 165, 233, .06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 165, 233, .06) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.phone-stage { @apply relative mx-auto flex items-center justify-center; perspective: 1200px; }
+
+.phone-shell {
+  width: min(100%, 414px);
+  min-height: 812px;
+  border-radius: 52px;
+  padding: 14px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 20%),
+    linear-gradient(180deg, #111827 0%, #020617 100%);
+  box-shadow:
+    0 34px 80px rgba(15, 23, 42, .34),
+    0 0 0 1px rgba(255,255,255,.12) inset,
+    0 4px 0 rgba(255,255,255,.14) inset,
+    0 -5px 0 rgba(0,0,0,.34) inset;
+  position: relative;
+}
+
+.phone-shell::after {
+  content: "";
+  position: absolute;
+  inset: 15px 15px auto 15px;
+  height: 46%;
+  border-radius: 38px 38px 130px 130px;
+  pointer-events: none;
+  background: linear-gradient(120deg, rgba(255,255,255,.12), transparent 42%);
+  z-index: 4;
+}
+
+.phone-shell-dark { background: linear-gradient(180deg, #020617 0%, #0f172a 100%); }
+
+.hero-phone-wide .phone-shell {
+  width: min(100%, 450px);
+  min-height: 840px;
+  border-radius: 56px;
+  padding: 15px;
+}
+.hero-phone-wide .phone-screen,
+.hero-phone-wide .mobile-app-canvas {
+  min-height: 810px;
+}
+.hero-phone-wide .phone-screen {
+  border-radius: 42px;
+}
+
+
+.phone-dynamic-island {
+  position: absolute;
+  z-index: 8;
+  top: 23px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 126px;
+  height: 34px;
+  border-radius: 999px;
+  background: #020617;
+  box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 8px 20px rgba(2,6,23,.18);
+}
+
+.phone-camera-dot {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  height: 7px;
+  width: 7px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: radial-gradient(circle, #1e293b, #020617);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.06);
+}
+
+.phone-side-button {
+  position: absolute;
+  width: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #64748b, #1e293b);
+  z-index: 1;
+}
+.phone-side-button-left { left: -3px; top: 150px; height: 74px; }
+.phone-side-button-right { right: -3px; top: 205px; height: 96px; }
+
+.phone-home-indicator {
+  position: absolute;
+  z-index: 8;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 118px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.78);
+}
+
+.phone-screen {
+  overflow: hidden;
+  min-height: 784px;
+  border-radius: 40px;
+  background: #f8fafc;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset;
+  position: relative;
+}
+
+.mobile-app-canvas {
+  min-height: 784px;
+  background:
+    radial-gradient(circle at top left, rgba(14, 165, 233, .09), transparent 28%),
+    radial-gradient(circle at top right, rgba(20, 184, 166, .09), transparent 22%),
+    linear-gradient(180deg, #f8fafc 0%, #eef6fb 100%);
+}
+
+.phone-status-bar { @apply flex items-center justify-between px-7 pb-2 pt-5 text-[11px] font-bold text-slate-500; }
+.app-topbar { @apply sticky top-0 z-10 border-b border-slate-200/80 bg-white/85 px-5 py-4 backdrop-blur; }
+.mobile-bottom-nav { @apply fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200/80 bg-white px-3 pt-2 backdrop-blur; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+
+.browser-frame {
+  @apply overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-card;
+  box-shadow: 0 24px 80px rgba(15,23,42,.1);
+}
+.browser-chrome { @apply flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-5 py-3; }
+.browser-url { @apply flex-1 rounded-full bg-white px-4 py-2 text-center text-xs font-semibold text-slate-400 ring-1 ring-slate-200; }
+.browser-content { @apply bg-white; }
+
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-thumb { background: rgba(148,163,184,.45); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+@media (max-width: 640px) {
+  .phone-shell { width: 100%; min-height: 100vh; padding: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  .phone-shell::after, .phone-dynamic-island, .phone-home-indicator, .phone-side-button { display: none; }
+  .phone-screen, .mobile-app-canvas { min-height: 100vh; border-radius: 0; }
+}
+
 @media print {
   .no-print { display: none !important; }
   body { background: white; }
-  .card { box-shadow: none; }
+  .card, .phone-shell, .browser-frame { box-shadow: none; }
 }
