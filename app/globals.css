@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 248 250 252;
+  --foreground: 15 23 42;
+  --brand: 14 165 233;
+  --mint: 20 184 166;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  min-height: 100vh;
+  background: rgb(var(--background));
+  color: rgb(var(--foreground));
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::selection { background: rgba(20,184,166,.2); }
+
+.card {
+  @apply rounded-3xl border border-slate-200/80 bg-white shadow-card;
+}
+
+.soft-gradient {
+  background:
+    radial-gradient(circle at 15% 15%, rgba(14, 165, 233, .16), transparent 26%),
+    radial-gradient(circle at 85% 12%, rgba(20, 184, 166, .18), transparent 24%),
+    linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.app-gradient {
+  background:
+    radial-gradient(circle at 20% 0%, rgba(14, 165, 233, .12), transparent 28%),
+    radial-gradient(circle at 100% 10%, rgba(20, 184, 166, .12), transparent 26%),
+    #f8fafc;
+}
+
+.touch-target { min-height: 48px; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+  .card { box-shadow: none; }
+}
