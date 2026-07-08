@@ -800,3 +800,13 @@ This fullbuild includes deployment hardening for Vercel and Railway:
 
 If Vercel still says "No Next.js version detected", check that the Vercel Root Directory is the repository root and trigger "Redeploy without Build Cache".
 
+## Stage 16 – Next.js Suspense Build Fix
+
+Dieser Fullbuild behebt den Vercel-Fehler auf `/employee/scan`:
+
+```txt
+useSearchParams() should be wrapped in a suspense boundary
+```
+
+Die Scan-Seite rendert `QrScannerDemo` jetzt innerhalb einer React `Suspense` Boundary. Damit kann Next.js die Seite im Production Build korrekt prerendern bzw. den Client-Anteil sauber auslagern.
+
