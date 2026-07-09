@@ -32,6 +32,12 @@ export function EmployeeHome() {
           </div>
         </div>
       </div>
+      <NextActionCard
+        title={shift.status === "gestartet" ? "Einsatz fortsetzen" : "Nächsten Einsatz starten"}
+        detail={`${object.name} · ${shift.progress}% erledigt · ${state.syncStatus}`}
+        primaryHref={shift.status === "gestartet" ? "/employee/object-check/shift-today" : "/employee/scan"}
+        primaryLabel={shift.status === "gestartet" ? "Jetzt weiterarbeiten" : "QR scannen"}
+      />
       <div className="mt-4 space-y-4">
         <ShiftCard objectName={object.name} address={object.address} time="08:00–09:15" status={labelStatus(shift.status)} progress={shift.progress} href="/employee/object-check/shift-today" />
         <ShiftCard objectName="Ferienwohnung Seeblick" address="Strandweg 8" time="11:00–12:30" status={labelStatus(secondShift.status)} progress={secondShift.progress} href="/employee/scan" />
@@ -40,7 +46,7 @@ export function EmployeeHome() {
         <ButtonLink href="/employee/scan" className="w-full">QR scannen</ButtonLink>
         <ButtonLink href="/employee/guided/shift-today" variant="secondary" className="w-full">Geführter Modus</ButtonLink>
       </div>
-      <ButtonLink href="/employee/defects/new" variant="secondary" className="mt-3 w-full">Mangel melden</ButtonLink>
+      <ButtonLink href="/employee/defects/new" variant="secondary" className="mt-3 w-full">Problem melden</ButtonLink>
       <div className="mt-4 grid grid-cols-3 gap-3">
         <MiniStat label="Aufgaben" value={`${state.completedTaskIds.length}/${checklist.tasks.length}`} />
         <MiniStat label="Fotos" value={`${state.photos.length}`} />
@@ -49,6 +55,21 @@ export function EmployeeHome() {
       <OfflineStatus syncStatus={state.syncStatus} queueCount={state.offlineQueue.length} onSync={syncQueue} />
       <button onClick={resetDemo} className="mt-4 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 shadow-sm">Demo zurücksetzen</button>
     </MobilePage>
+  );
+}
+
+
+function NextActionCard({ title, detail, primaryHref, primaryLabel }: { title: string; detail: string; primaryHref: string; primaryLabel: string }) {
+  return (
+    <Card className="mt-4 border-sky-100 bg-gradient-to-br from-white to-sky-50 p-5">
+      <Badge tone="info">Was muss ich jetzt tun?</Badge>
+      <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-950">{title}</h2>
+      <p className="mt-2 text-sm leading-6 text-slate-600">{detail}</p>
+      <div className="mt-4 grid gap-3">
+        <ButtonLink href={primaryHref} className="w-full text-base">{primaryLabel}</ButtonLink>
+        <ButtonLink href="/employee/defects/new" variant="secondary" className="w-full">Problem melden</ButtonLink>
+      </div>
+    </Card>
   );
 }
 
@@ -175,16 +196,26 @@ export function ObjectCheckScreen() {
         <div className="mt-2"><ProgressBar value={progress} /></div>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs font-bold text-slate-600"><span className="rounded-2xl bg-slate-50 py-2">{done.length}/{checklist.tasks.length} Aufgaben</span><span className="rounded-2xl bg-slate-50 py-2">{state.photos.length} Fotos</span><span className="rounded-2xl bg-slate-50 py-2">{state.defects.filter((d)=>d.shiftId === "shift-today").length} Mängel</span></div>
       </Card>
+      <Card className="mt-4 border-teal-100 bg-teal-50/80 p-4">
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-teal-500 font-black text-white">!</span>
+          <div>
+            <p className="text-sm font-bold uppercase tracking-wide text-teal-700">Nächster Schritt</p>
+            <h2 className="mt-1 text-xl font-black text-slate-950">Aufgaben abhaken oder Problem melden.</h2>
+            <p className="mt-1 text-sm leading-6 text-teal-900">Große Touchflächen, klare Pflichtfotos und Check-out-Sperre bei fehlenden Nachweisen im Live-Modus.</p>
+          </div>
+        </div>
+      </Card>
       <div className="mt-4 space-y-3">
         {checklist.tasks.map((task, index) => {
           const checked = done.includes(task.id);
-          return <button key={task.id} onClick={() => toggleTask(task.id)} className="w-full rounded-[26px] border border-slate-200 bg-white p-4 text-left shadow-card"><div className="flex items-center gap-4"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl font-black ${checked ? "bg-teal-500 text-white" : "bg-slate-100 text-slate-400"}`}>{checked ? "✓" : index + 1}</span><div className="min-w-0 flex-1"><p className="font-bold text-slate-900">{task.title}</p><p className="mt-1 text-xs text-slate-500">{task.photoMode === "before_after" ? "Vorher- und Nachher-Foto Pflicht" : task.photoMode === "min_one" ? "mindestens 1 Foto" : task.photoMode === "after" ? "Nachher-Foto Pflicht" : "Foto optional / bei Mangel"}</p>{checked && <p className="mt-1 text-xs font-semibold text-teal-600">Erledigt · 08:{30 + index * 4}</p>}</div></div></button>;
+          return <button key={task.id} onClick={() => toggleTask(task.id)} className="w-full rounded-[28px] border border-slate-200 bg-white p-5 text-left shadow-card transition active:scale-[0.99]"><div className="flex items-center gap-4"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl font-black ${checked ? "bg-teal-500 text-white" : "bg-slate-100 text-slate-400"}`}>{checked ? "✓" : index + 1}</span><div className="min-w-0 flex-1"><p className="font-bold text-slate-900">{task.title}</p><p className="mt-1 text-xs text-slate-500">{task.photoMode === "before_after" ? "Vorher- und Nachher-Foto Pflicht" : task.photoMode === "min_one" ? "mindestens 1 Foto" : task.photoMode === "after" ? "Nachher-Foto Pflicht" : "Foto optional / bei Mangel"}</p>{checked && <p className="mt-1 text-xs font-semibold text-teal-600">Erledigt · 08:{30 + index * 4}</p>}</div></div></button>;
         })}
       </div>
       <div className="mt-5 grid grid-cols-2 gap-3"><ButtonLink href="/employee/photos" variant="secondary" className="w-full">Fotos</ButtonLink><ButtonLink href="/employee/defects/new" variant="secondary" className="w-full">Mangel</ButtonLink></div>
       <ButtonLink href="/employee/guided/shift-today" className="mt-3 w-full">Geführten Einsatzmodus öffnen</ButtonLink>
       <ButtonLink href="/employee/signature" variant="secondary" className="mt-3 w-full">Digitale Signatur</ButtonLink>
-      <ButtonLink href="/employee/complete" className="mt-3 w-full">Einsatz abschließen</ButtonLink>
+      <ButtonLink href="/employee/complete" className="mt-3 w-full text-base">Einsatz abschließen</ButtonLink>
       <div className={`mt-4 rounded-2xl p-4 text-sm ${missingRequiredPhotos > 0 ? "bg-amber-50 text-amber-900" : "bg-teal-50 text-teal-900"}`}>{missingRequiredPhotos > 0 ? `${missingRequiredPhotos} Foto-Nachweise sind noch offen. Für die Demo kann trotzdem abgeschlossen werden; im Pilot würde hier eine Eskalation entstehen.` : "Pflichtfotos vollständig. Einsatz kann abgeschlossen werden."}</div>
     </MobilePage>
   );
@@ -252,7 +283,7 @@ export function DefectForm() {
     setSubmitted(true);
     setTimeout(() => router.push("/employee/object-check/shift-today"), 900);
   }
-  return <MobilePage title="Mangel melden" eyebrow="Schneller Prozess">{submitted ? <Card className="border-teal-200 bg-teal-50"><Badge tone="success">Mangel gespeichert</Badge><h2 className="mt-3 text-2xl font-black">Der Mangel erscheint jetzt im Kunden- und Admin-Dashboard.</h2></Card> : <><div className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-900">Bitte beschreiben Sie den Mangel möglichst genau. KI-Vorschläge sind Assistenztexte und werden nie ungeprüft final übernommen.</div><form action={submit} className="mt-4 grid gap-4"><select name="areaId" defaultValue={suggestion?.areaId || "area-wc-d"} className="rounded-2xl border border-slate-200 px-4 py-3"><option value="area-wc-d">Sanitärbereich – Damen WC</option><option value="area-kitchen">Küche</option><option value="area-entry">Eingangsbereich</option></select><input name="title" className="rounded-2xl border border-slate-200 px-4 py-3" defaultValue={suggestion?.title || "Seifenspender locker"} placeholder="Mangelname" /><div className="grid grid-cols-3 gap-2">{["Niedrig", "Mittel", "Hoch"].map((p)=><label key={p} className="rounded-2xl border border-slate-200 bg-white p-3 text-center text-sm font-bold"><input type="radio" name="priority" value={p} defaultChecked={(suggestion?.priority || "Mittel")===p} className="mr-1" />{p}</label>)}</div><textarea name="description" className="rounded-2xl border border-slate-200 px-4 py-3" rows={5} defaultValue={suggestion?.description || "Seifenspender an der Wand ist locker und wackelt."} /><button type="button" onClick={() => suggestFromText("Seifenspender locker Damen WC wackelt")} className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 font-bold text-sky-700">KI-Vorschlag aus Text erzeugen</button>{aiStatus && <p className="rounded-2xl bg-slate-50 p-3 text-xs font-semibold text-slate-600">{aiStatus}</p>}<VoiceNoteRecorder onUploaded={setVoiceNoteUrl} /><button className="rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 px-4 py-4 font-bold text-white">Mangel melden</button></form></>}</MobilePage>;
+  return <MobilePage title="Mangel melden" eyebrow="Schneller Prozess">{submitted ? <Card className="border-teal-200 bg-teal-50"><Badge tone="success">Mangel gespeichert</Badge><h2 className="mt-3 text-2xl font-black">Der Mangel erscheint jetzt im Kunden- und Admin-Dashboard.</h2></Card> : <><div className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-900">Bitte beschreiben Sie den Mangel möglichst genau. KI-Vorschläge sind Assistenztexte und werden nie ungeprüft final übernommen.</div><form action={submit} className="mt-4 grid gap-4"><select name="areaId" defaultValue={suggestion?.areaId || "area-wc-d"} className="rounded-2xl border border-slate-200 px-4 py-3"><option value="area-wc-d">Sanitärbereich – Damen WC</option><option value="area-kitchen">Küche</option><option value="area-entry">Eingangsbereich</option></select><input name="title" className="rounded-2xl border border-slate-200 px-4 py-3" defaultValue={suggestion?.title || "Seifenspender locker"} placeholder="Mangelname" /><div className="grid grid-cols-3 gap-2">{["Niedrig", "Mittel", "Hoch"].map((p)=><label key={p} className="rounded-2xl border border-slate-200 bg-white p-3 text-center text-sm font-bold"><input type="radio" name="priority" value={p} defaultChecked={(suggestion?.priority || "Mittel")===p} className="mr-1" />{p}</label>)}</div><textarea name="description" className="rounded-2xl border border-slate-200 px-4 py-3" rows={5} defaultValue={suggestion?.description || "Seifenspender an der Wand ist locker und wackelt."} /><button type="button" onClick={() => suggestFromText("Seifenspender locker Damen WC wackelt")} className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 font-bold text-sky-700">KI-Vorschlag aus Text erzeugen</button>{aiStatus && <p className="rounded-2xl bg-slate-50 p-3 text-xs font-semibold text-slate-600">{aiStatus}</p>}<VoiceNoteRecorder onUploaded={setVoiceNoteUrl} /><button type="submit" className="rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 px-4 py-4 font-bold text-white">Mangel melden</button></form></>}</MobilePage>;
 }
 
 function VoiceNoteRecorder({ onUploaded }: { onUploaded: (url: string) => void }) {

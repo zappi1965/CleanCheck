@@ -1,3 +1,3 @@
 import { DashboardShell, adminNav } from "@/components/app-shell";
-import { AdminDashboard } from "@/components/dashboard-widgets";
-export default function Page() { return <DashboardShell title="Admin-Dashboard" subtitle="Organisation, Objekte, Einsätze und Qualität" nav={adminNav} active="/admin"><AdminDashboard /></DashboardShell>; }
+import { AdminDayCommandCenter } from "@/components/qol-workflows";
+export default function Page() { return <DashboardShell title="Admin-Dashboard" subtitle="Tagessteuerung, Risiken und Schnellaktionen" nav={adminNav} active="/admin"><AdminDayCommandCenter /></DashboardShell>; }

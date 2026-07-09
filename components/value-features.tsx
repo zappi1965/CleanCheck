@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { areas, checklist, serviceObjects } from "@/lib/demo-data";
@@ -23,19 +23,81 @@ function time(iso?: string) {
 }
 
 export function SmartSetupWizard() {
+  const router = useRouter();
   const [plan, setPlan] = useState<SmartSetupPlan>(() => generateSmartSetupPlan({ objectType: "Büro", objectName: "Büro Müller GmbH", frequency: "täglich", proofLevel: "standard" }));
   const [status, setStatus] = useState("Bereit: Ein Objekt kann in wenigen Minuten vorbereitet werden.");
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
+  const [createdObjectId, setCreatedObjectId] = useState<string | null>(null);
 
-  async function submit(formData: FormData) {
-    const input = Object.fromEntries(formData) as Record<string, string>;
+  async function buildPlanFromForm(form: HTMLFormElement) {
+    const input = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    setStatus("Smart-Setup wird erzeugt …");
     const response = await fetch("/api/setup/smart", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }).catch(() => null);
     if (response?.ok) {
       const payload = await response.json();
       setPlan(payload.plan);
-    } else {
-      setPlan(generateSmartSetupPlan(input));
+      setGeneratedAt(new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      setStatus("Smart-Setup erzeugt. Prüfe den Vorschlag und übernimm ihn in Objekt, Checkliste und Einsatzplanung.");
+      return payload.plan as SmartSetupPlan;
     }
-    setStatus("Smart-Setup erstellt: Bereiche, Aufgaben, Fotopflichten und nächste Schritte wurden vorgeschlagen.");
+    const localPlan = generateSmartSetupPlan(input);
+    setPlan(localPlan);
+    setGeneratedAt(new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    setStatus("Smart-Setup lokal erzeugt. API war nicht erreichbar, der Vorschlag ist trotzdem nutzbar.");
+    return localPlan;
+  }
+
+  async function onGenerate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await buildPlanFromForm(event.currentTarget);
+  }
+
+  async function applyPlan() {
+    setStatus("Setup wird in Pilotdaten übernommen …");
+    const objectId = `objects-${Date.now()}`;
+    const objectResponse = await fetch("/api/admin/objects", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: objectId,
+        name: plan.title,
+        address: "Bitte Adresse ergänzen",
+        type: plan.objectType,
+        photoVisibilitySetting: "approved_only",
+        gpsRequired: "Ja",
+        signatureRequired: plan.recommendedSettings.some((item) => item.toLowerCase().includes("freigeben")) ? "Ja" : "Nein"
+      })
+    });
+    const checklistResponse = await fetch("/api/admin/checklists", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: `${plan.title} · Standardcheckliste`,
+        objectId,
+        frequencies: Array.from(new Set(plan.tasks.map((task) => task.frequency))).join(", "),
+        tasksCount: String(plan.tasks.length),
+        photoRules: String(plan.tasks.filter((task) => task.photoMode !== "optional / bei Mangel").length)
+      })
+    });
+    const scheduleResponse = await fetch("/api/admin/schedules", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: `${plan.title} · Testlauf`,
+        objectId,
+        assignedEmployeeId: "u-employee",
+        scheduledStart: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+        scheduledEnd: new Date(Date.now() + 25 * 60 * 60 * 1000).toISOString().slice(0, 16),
+        recurrence: "einmalig",
+        notifyCustomer: "Nein"
+      })
+    });
+    if (objectResponse.ok && checklistResponse.ok && scheduleResponse.ok) {
+      setCreatedObjectId(objectId);
+      setStatus("Setup übernommen: Objekt, Checkliste und Testeinsatz wurden angelegt.");
+    } else {
+      setStatus("Setup konnte nicht vollständig übernommen werden. Bitte Admin-API/Session prüfen.");
+    }
   }
 
   return (
@@ -44,8 +106,8 @@ export function SmartSetupWizard() {
       <div className="grid gap-6 xl:grid-cols-[26rem_1fr]">
         <Card>
           <h2 className="text-xl font-black">Objekt in 5 Minuten einrichten</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Der Kunde startet nicht mit einem leeren Dashboard. Branchenprofil wählen, Vorschlag prüfen, danach übernehmen.</p>
-          <form action={submit} className="mt-5 grid gap-3">
+          <p className="mt-2 text-sm leading-6 text-slate-500">Der Button erzeugt jetzt sichtbar einen neuen Vorschlag. Mit „Setup übernehmen“ werden Objekt, Checkliste und Testeinsatz angelegt.</p>
+          <form onSubmit={onGenerate} className="mt-5 grid gap-3">
             <input name="objectName" defaultValue="Büro Müller GmbH" className="rounded-2xl border border-slate-200 px-4 py-3" placeholder="Objektname" />
             <select name="industry" className="rounded-2xl border border-slate-200 px-4 py-3">
               <option>Reinigungsfirma</option><option>Hausmeisterdienst</option><option>Facility Service</option><option>Ferienwohnungsservice</option><option>Handwerk/Wartung</option>
@@ -56,14 +118,16 @@ export function SmartSetupWizard() {
             <input name="size" defaultValue="500 m²" className="rounded-2xl border border-slate-200 px-4 py-3" placeholder="Größe / Umfang" />
             <select name="frequency" className="rounded-2xl border border-slate-200 px-4 py-3"><option>täglich</option><option>3x pro Woche</option><option>wöchentlich</option><option>nach Gästewechsel</option><option>monatlich</option></select>
             <select name="proofLevel" className="rounded-2xl border border-slate-200 px-4 py-3"><option value="leicht">leicht: Foto nur bei Mangel</option><option value="standard">standard: kritische Bereiche</option><option value="streng">streng: Vorher/Nachher</option></select>
-            <button className="rounded-2xl bg-sky-500 px-5 py-4 font-bold text-white">Smart-Setup erzeugen</button>
+            <button type="submit" className="rounded-2xl bg-sky-500 px-5 py-4 font-bold text-white">Smart-Setup erzeugen</button>
           </form>
+          <button onClick={applyPlan} className="mt-3 w-full rounded-2xl bg-teal-500 px-5 py-4 font-bold text-white">Setup übernehmen</button>
           <p className="mt-4 rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-slate-600">{status}</p>
+          {createdObjectId && <div className="mt-3 grid gap-2 text-sm font-bold"><Link href={`/admin/objects/${encodeURIComponent(createdObjectId)}`} className="rounded-2xl bg-sky-50 px-4 py-3 text-sky-700">Neues Objekt öffnen →</Link><Link href="/admin/checklists" className="rounded-2xl bg-slate-50 px-4 py-3 text-slate-700">Checkliste prüfen →</Link><Link href="/admin/schedules" className="rounded-2xl bg-slate-50 px-4 py-3 text-slate-700">Testeinsatz prüfen →</Link></div>}
         </Card>
         <div className="space-y-6">
           <Card className="overflow-hidden p-0">
             <div className="bg-gradient-to-r from-sky-50 to-teal-50 p-6">
-              <Badge tone="success">{plan.estimatedSetupMinutes} Minuten Setup</Badge>
+              <div className="flex flex-wrap items-center gap-2"><Badge tone="success">{plan.estimatedSetupMinutes} Minuten Setup</Badge>{generatedAt && <Badge tone="info">neu erzeugt {generatedAt}</Badge>}</div>
               <h2 className="mt-3 text-3xl font-black">{plan.title}</h2>
               <p className="mt-2 text-slate-500">Objekttyp: {plan.objectType}</p>
             </div>
@@ -74,7 +138,7 @@ export function SmartSetupWizard() {
             <div className="border-t border-slate-200 p-6">
               <h3 className="font-black">Checkliste</h3>
               <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Aufgabe</th><th className="px-4 py-3">Bereich</th><th className="px-4 py-3">Nachweis</th></tr></thead><tbody>{plan.tasks.map((task)=><tr key={task.title} className="border-t border-slate-100"><td className="px-4 py-3 font-semibold">{task.required ? "✓ " : "○ "}{task.title}</td><td className="px-4 py-3 text-slate-500">{task.area}</td><td className="px-4 py-3 text-slate-500">{task.photoMode}</td></tr>)}</tbody></table></div>
-              <div className="mt-5 grid gap-3 md:grid-cols-5">{plan.nextSteps.map((step, idx)=><div key={step} className="rounded-2xl bg-slate-50 p-3 text-sm font-bold"><span className="text-sky-600">{idx+1}.</span> {step}</div>)}</div>
+              <div className="mt-5 grid gap-3 md:grid-cols-5">{plan.nextSteps.map((step, idx)=><button key={step} onClick={() => idx === 0 ? applyPlan() : router.push(["/admin/qr-center", "/admin/employees", "/admin/schedules", "/admin/reports"][idx-1] || "/admin")} className="rounded-2xl bg-slate-50 p-3 text-left text-sm font-bold transition hover:bg-sky-50 hover:text-sky-700"><span className="text-sky-600">{idx+1}.</span> {step}</button>)}</div>
             </div>
           </Card>
         </div>
@@ -156,7 +220,7 @@ export function DefectWorkflowPage({ customer = false }: { customer?: boolean })
   const defects = state.defects;
   const [selectedAction, setSelectedAction] = useState<string | null>(null);
   return <><PageHeader title={customer ? "Mängel & Rückfragen" : "Mängel → Maßnahmen"} subtitle={customer ? "Mängel bestätigen, kommentieren oder Zusatzleistung anfragen." : "Aus Mängeln werden Zuständigkeiten, Fristen, Nachweisfotos und optionale Zusatzleistungen."} />
-    <div className="grid gap-6 xl:grid-cols-[1fr_.9fr]"><div className="space-y-4">{defects.map((defect)=><Card key={defect.id}><div className="flex flex-wrap items-start justify-between gap-4"><div><Badge tone={defect.priority === "Hoch" ? "danger" : defect.priority === "Mittel" ? "warning" : "neutral"}>{defect.priority}</Badge><h2 className="mt-3 text-xl font-black">{defect.title}</h2><p className="mt-1 text-sm text-slate-500">{areaName(defect.areaId)} · Status: {defect.status}</p></div>{defect.potentialExtraService && <Badge tone="success">Zusatzleistung möglich</Badge>}</div><p className="mt-3 text-sm leading-6 text-slate-600">{defect.description}</p>{customer ? <div className="mt-4 grid gap-2 md:grid-cols-3"><button className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold">Bestätigen</button><button className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold">Rückfrage</button><button className="rounded-2xl bg-sky-500 px-4 py-3 text-sm font-bold text-white">Zusatzleistung anfragen</button></div> : <div className="mt-4 grid gap-2 md:grid-cols-2">{getDefectActions(defect).map((action)=><button key={action.id} onClick={()=>setSelectedAction(action.id)} className="rounded-2xl border border-slate-200 bg-white p-3 text-left text-sm"><strong>{action.label}</strong><br/><span className="text-slate-500">{action.description}</span>{action.extraRevenue && <span className="mt-1 block text-xs font-bold text-teal-600">Potenzial: {action.extraRevenue}</span>}</button>)}</div>}</Card>)}</div><Card><h2 className="text-xl font-black">Prozessnutzen</h2><div className="mt-4 space-y-3">{["Mängel bleiben nicht als lose Notiz liegen.", "Jeder Mangel bekommt Status, Zuständigkeit und Folgeaktion.", "Erledigung kann mit Nachweisfoto verlangt werden.", "Aus Zusatzarbeiten entsteht später Angebot oder Folgeauftrag."].map((item)=><p key={item} className="rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-slate-600">✓ {item}</p>)}</div>{selectedAction && <p className="mt-4 rounded-2xl bg-teal-50 p-4 text-sm font-bold text-teal-800">Aktion vorgemerkt: {selectedAction}. Im Supabase-Pilot würde daraus ein Eintrag in defect_actions / extra_service_requests entstehen.</p>}</Card></div>
+    <div className="grid gap-6 xl:grid-cols-[1fr_.9fr]"><div className="space-y-4">{defects.map((defect)=><Card key={defect.id}><div className="flex flex-wrap items-start justify-between gap-4"><div><Badge tone={defect.priority === "Hoch" ? "danger" : defect.priority === "Mittel" ? "warning" : "neutral"}>{defect.priority}</Badge><h2 className="mt-3 text-xl font-black">{defect.title}</h2><p className="mt-1 text-sm text-slate-500">{areaName(defect.areaId)} · Status: {defect.status}</p></div>{defect.potentialExtraService && <Badge tone="success">Zusatzleistung möglich</Badge>}</div><p className="mt-3 text-sm leading-6 text-slate-600">{defect.description}</p>{customer ? <div className="mt-4 grid gap-2 md:grid-cols-3"><button type="button" onClick={()=>setSelectedAction(`${defect.id}: vom Kunden bestätigt`)} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold">Bestätigen</button><button type="button" onClick={()=>setSelectedAction(`${defect.id}: Rückfrage an Objektleitung erstellt`)} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold">Rückfrage</button><button type="button" onClick={()=>setSelectedAction(`${defect.id}: Zusatzleistung angefragt`)} className="rounded-2xl bg-sky-500 px-4 py-3 text-sm font-bold text-white">Zusatzleistung anfragen</button></div> : <div className="mt-4 grid gap-2 md:grid-cols-2">{getDefectActions(defect).map((action)=><button key={action.id} onClick={()=>setSelectedAction(action.id)} className="rounded-2xl border border-slate-200 bg-white p-3 text-left text-sm"><strong>{action.label}</strong><br/><span className="text-slate-500">{action.description}</span>{action.extraRevenue && <span className="mt-1 block text-xs font-bold text-teal-600">Potenzial: {action.extraRevenue}</span>}</button>)}</div>}</Card>)}</div><Card><h2 className="text-xl font-black">Prozessnutzen</h2><div className="mt-4 space-y-3">{["Mängel bleiben nicht als lose Notiz liegen.", "Jeder Mangel bekommt Status, Zuständigkeit und Folgeaktion.", "Erledigung kann mit Nachweisfoto verlangt werden.", "Aus Zusatzarbeiten entsteht später Angebot oder Folgeauftrag."].map((item)=><p key={item} className="rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-slate-600">✓ {item}</p>)}</div>{selectedAction && <p className="mt-4 rounded-2xl bg-teal-50 p-4 text-sm font-bold text-teal-800">Aktion vorgemerkt: {selectedAction}. Im Supabase-Pilot würde daraus ein Eintrag in defect_actions / extra_service_requests entstehen.</p>}</Card></div>
   </>;
 }
 

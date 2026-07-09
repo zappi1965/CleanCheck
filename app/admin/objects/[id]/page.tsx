@@ -1,3 +1,11 @@
 import { DashboardShell, adminNav } from "@/components/app-shell";
-import { ModulePage } from "@/components/dashboard-widgets";
-export default function Page() { return <DashboardShell title="Objektdetails" subtitle="Räume, Checklisten, Einsätze, Mängel und Objektakte." nav={adminNav} active="/admin/objects"><ModulePage title="Objektdetails" description="Räume, Checklisten, Einsätze, Mängel und Objektakte." /></DashboardShell>; }
+import { ObjectDetailPage } from "@/components/object-detail";
+
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return (
+    <DashboardShell title="Objektdetails" subtitle="Stammdaten, Bereiche, Checkliste, QR-Code und Einsatzplanung." nav={adminNav} active="/admin/objects">
+      <ObjectDetailPage objectId={decodeURIComponent(id)} />
+    </DashboardShell>
+  );
+}

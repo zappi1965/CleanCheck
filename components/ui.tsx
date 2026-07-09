@@ -9,7 +9,7 @@ export function Badge({ children, tone = "info" }: { children: React.ReactNode; 
     danger: "bg-rose-50 text-rose-700 ring-rose-200/80",
     neutral: "bg-slate-50 text-slate-600 ring-slate-200/80"
   };
-  return <span className={clsx("inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide ring-1", tones[tone])}>{children}</span>;
+  return <span className={clsx("inline-flex max-w-full items-center whitespace-normal break-words rounded-full px-3 py-1 text-left text-xs font-semibold leading-snug tracking-wide ring-1", tones[tone])}>{children}</span>;
 }
 
 export function ButtonLink({ href, children, variant = "primary", className = "" }: { href: string; children: React.ReactNode; variant?: "primary" | "secondary" | "ghost"; className?: string }) {
@@ -18,7 +18,7 @@ export function ButtonLink({ href, children, variant = "primary", className = ""
     secondary: "bg-white text-slate-900 ring-1 ring-slate-200 hover:bg-slate-50 hover:ring-slate-300",
     ghost: "text-slate-700 hover:bg-slate-100"
   };
-  return <Link className={clsx("inline-flex touch-target items-center justify-center rounded-2xl px-5 py-3 text-sm font-semibold transition duration-200", variants[variant], className)} href={href}>{children}</Link>;
+  return <Link className={clsx("inline-flex touch-target max-w-full items-center justify-center whitespace-normal break-words rounded-2xl px-5 py-3 text-center text-sm font-semibold leading-tight transition duration-200", variants[variant], className)} href={href}>{children}</Link>;
 }
 
 export function Section({ id, eyebrow, title, subtitle, children }: { id?: string; eyebrow?: string; title: string; subtitle?: string; children: React.ReactNode }) {
@@ -35,18 +35,18 @@ export function Section({ id, eyebrow, title, subtitle, children }: { id?: strin
 }
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={clsx("card p-6 transition duration-200", className)}>{children}</div>;
+  return <div className={clsx("card min-w-0 overflow-hidden p-5 transition duration-200 sm:p-6", className)}>{children}</div>;
 }
 
 export function KpiCard({ label, value, detail, tone = "info" }: { label: string; value: string; detail?: string; tone?: "info" | "success" | "warning" | "danger" | "neutral" }) {
   const dot = { info: "bg-sky-500", success: "bg-emerald-500", warning: "bg-amber-500", danger: "bg-rose-500", neutral: "bg-slate-400" }[tone];
   return (
     <Card className="p-5 hover:-translate-y-0.5 hover:shadow-lg">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <p className="min-w-0 text-sm font-medium text-slate-500">{label}</p>
         <span className={clsx("h-2.5 w-2.5 rounded-full", dot)} />
       </div>
-      <p className="mt-3 text-3xl font-black text-slate-950">{value}</p>
+      <p className="mt-3 min-w-0 text-3xl font-black leading-tight text-slate-950">{value}</p>
       {detail && <p className="mt-2 text-sm text-slate-500">{detail}</p>}
     </Card>
   );
@@ -69,13 +69,13 @@ export function EmptyState({ title, text, action }: { title: string; text: strin
 
 export function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow?: string; title: string; subtitle?: string; action?: React.ReactNode }) {
   return (
-    <div className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-      <div>
+    <div className="mb-8 flex min-w-0 flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0">
         {eyebrow && <p className="mb-2 text-sm font-bold uppercase tracking-[0.2em] text-sky-600">{eyebrow}</p>}
-        <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">{title}</h1>
+        <h1 className="text-3xl font-black leading-tight tracking-tight text-slate-950 sm:text-4xl">{title}</h1>
         {subtitle && <p className="mt-3 max-w-3xl text-slate-600">{subtitle}</p>}
       </div>
-      {action}
+      {action && <div className="shrink-0 max-w-full">{action}</div>}
     </div>
   );
 }

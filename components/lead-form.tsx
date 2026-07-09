@@ -103,7 +103,7 @@ export function LeadForm({ compact = false }: { compact?: boolean }) {
         <input required type="checkbox" className="mt-1" />
         Ich stimme zu, dass meine Angaben zur Bearbeitung der Demo-Anfrage gespeichert werden. Datenschutz-Hinweise werden im MVP vorbereitet.
       </label>
-      <button className="touch-target rounded-2xl bg-sky-500 px-5 py-3 font-bold text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-600">Demo anfragen</button>
+      <button type="submit" className="touch-target rounded-2xl bg-sky-500 px-5 py-3 font-bold text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-600">Demo anfragen</button>
     </form>
   );
 }

@@ -12,7 +12,13 @@
     "test:unit": "node --import tsx --test tests/*.test.ts",
     "smoke:production": "node scripts/production-smoke.mjs",
     "start:railway": "next start -p ${PORT:-3000}",
-    "railway:build": "npm ci --registry=https://registry.npmjs.org/ --no-audit --no-fund --prefer-online && npm run build"
+    "railway:build": "npm ci --registry=https://registry.npmjs.org/ --no-audit --no-fund --prefer-online && npm run build",
+    "audit:buttons": "node scripts/button-audit.mjs",
+    "e2e:main-flow": "node scripts/e2e-main-flow.mjs",
+    "e2e:live-ops": "node scripts/e2e-live-ops.mjs",
+    "e2e:product-polish": "node scripts/e2e-product-polish.mjs",
+    "e2e:browser-pilot": "node scripts/e2e-browser-pilot.mjs",
+    "e2e:final-polish": "node scripts/e2e-final-polish.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

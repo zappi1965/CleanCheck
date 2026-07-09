@@ -810,3 +810,213 @@ useSearchParams() should be wrapped in a suspense boundary
 
 Die Scan-Seite rendert `QrScannerDemo` jetzt innerhalb einer React `Suspense` Boundary. Damit kann Next.js die Seite im Production Build korrekt prerendern bzw. den Client-Anteil sauber auslagern.
 
+
+
+
+
+## Stage 19 – QoL, Workflows und technische Betriebsreife
+
+Neue Kernbereiche:
+
+- `/admin/day` – Tagesleitstand mit Sofortaufgaben, Favoriten, Weiterarbeiten und Eskalationsregeln
+- `/admin/search` – globale Suche über Objekte, Kunden, Berichte, Mängel, Leads und Module
+- `/admin/workflows` – Mangel → Aktion → Angebot, E2E-Hauptflow und Wiederholungsregeln
+- `/admin/technical-ops` – Healthcheck, Idempotency, Background Jobs, API-Fehlerstruktur, Security/Observability
+- `/admin/privacy-center` – Datenschutz-Center mit Export-/Löschassistent und Retention-Übersicht
+- `/admin/plan-limits` – technische Vorbereitung für Starter/Growth/Premium-Limits
+- `/customer/monthly` – vertriebliche Monatsübersicht für Auftraggeber
+- `/api/health/deployment` – Deployment-Healthcheck für ENV-/Provider-Status
+
+Neue SQL-Reihenfolge:
+
+1. `database/schema.sql`
+2. `database/supabase-pilot.sql`
+3. `database/pilot-seed.sql`
+4. `database/production-hardening.sql`
+5. `database/production-core.sql`
+6. `database/production-readiness.sql`
+7. `database/production-qol-workflows.sql`
+
+Neue Scripts:
+
+```bash
+npm run e2e:main-flow
+npm run audit:buttons
+```
+
+
+## Stage 20 – Live Ops / Pilotfähigkeit
+
+Neu in Stage 20:
+
+- Live-Modus-Härtung mit Demo/Pilot/Live-Gates
+- Go-Live-Onboarding bis zum ersten Testeinsatz
+- Mitarbeiter einladen, Sprache/Rolle setzen und Objektzugriff vorbereiten
+- Checklisten-Builder mit Sortierung, Pflichtfoto- und Kommentarregeln
+- QR Pro: Objekt-/Raum-QR, Deaktivierung, Druckbogen-Vorbereitung
+- Berichtsvorlagen, Branding und Monatsbericht-Entwurf
+- Mangel → Angebot Workflow für Zusatzleistungen
+- Material-/Verbrauchsmanagement
+- filterbarer Audit-Trail
+- Plattform-Cockpit für Mandanten, Speicher, Support und MRR
+- Billing-/Planlimits und White-Label-Konfiguration
+
+Neue Routen:
+
+```txt
+/admin/live-mode
+/admin/go-live
+/admin/employee-access
+/admin/checklist-builder
+/admin/qr-pro
+/admin/report-templates
+/admin/defect-offers
+/admin/materials
+/admin/audit-trail
+/admin/white-label
+/platform/cockpit
+```
+
+Neue APIs:
+
+```txt
+/api/live-mode/status
+/api/employees/invite
+/api/access/assign
+/api/reports/templates
+/api/reports/monthly
+/api/defects/quote
+/api/materials
+/api/onboarding/progress
+```
+
+SQL-Reihenfolge jetzt:
+
+```txt
+1. database/schema.sql
+2. database/supabase-pilot.sql
+3. database/pilot-seed.sql
+4. database/production-hardening.sql
+5. database/production-core.sql
+6. database/production-readiness.sql
+7. database/production-qol-workflows.sql
+8. database/production-live-ops.sql
+```
+
+## Stage 21 – Apple Motion & Landing Experience
+
+Stage 21 verbessert die wahrgenommene Produktqualität der öffentlichen Landingpage:
+
+- Apple-artige Einblendungen beim Scrollen
+- Scroll-Progress-Bar
+- animierte KPI-Zähler
+- schwebendes Hero-Smartphone
+- realistischeres Phone-Visual
+- Story-Flow statt statischer Kartenwand
+- Tilt-/Glow-Effekte auf Premium-Cards
+- bessere mobile Landingpage-Proportionen
+- `prefers-reduced-motion` wird respektiert
+
+Neue Hauptdatei:
+
+```txt
+components/motion.tsx
+```
+
+## Stage 22 — Produktpolish, Conversion und Workflow-Qualität
+
+Dieser Fullbuild erweitert Stage 21 um stärkere Landingpage-Conversion, klarere mobile Mitarbeiterführung, ein vertrieblicheres Kundenportal und härtere Live-Modus-Gates.
+
+### Neue/erweiterte Bereiche
+
+- Landingpage mit Proof Strip, Vorher/Nachher, Produktansichten, Pilotpaket und Einwandbehandlung
+- Mitarbeiter-App mit „Was muss ich jetzt tun?“-Karte und klareren Primäraktionen
+- Admin-Tagesleitstand mit Prioritätspanel: Risiken vor Verwaltung
+- Kundenportal mit „Dafür bezahlen Sie“-Nutzenblock
+- Strict Live Check: `/api/live-mode/strict-check`
+
+### Neue Dateien
+
+```txt
+components/conversion-sections.tsx
+lib/production-gates.ts
+app/api/live-mode/strict-check/route.ts
+scripts/e2e-product-polish.mjs
+```
+
+### Neue Prüfung
+
+```bash
+npm run e2e:product-polish
+```
+
+## Stage 23 – Pilot Experience & Produktreife
+
+Stage 23 macht CleanCheck stärker pilotfähig und verkaufsnah:
+
+- `/admin/pilot` zeigt Fortschritt, offene Pilotpunkte, Zeitplan und Entscheidungskriterien.
+- `/admin/onboarding-wizard` führt neue Betriebe Schritt für Schritt bis zum ersten Testeinsatz.
+- `/admin/feedback` und `/customer/feedback` sammeln Bugs, Ablaufprobleme und Ideen direkt im Produkt.
+- `/admin/form-states` dokumentiert das einheitliche Muster für Speichern, Validierung, Fehler, Empty States und Zurücksetzen.
+- Die Landingpage enthält eine zusätzliche Produktansicht mit echten App-/Dashboard-Flows.
+- `/api/feedback` und `/api/pilot/status` sind als Pilot-/Demo-APIs vorbereitet.
+
+Zusätzliche Prüfung:
+
+```bash
+npm run e2e:browser-pilot
+```
+
+Aktuelle SQL-Reihenfolge:
+
+```txt
+1. database/schema.sql
+2. database/supabase-pilot.sql
+3. database/pilot-seed.sql
+4. database/production-hardening.sql
+5. database/production-core.sql
+6. database/production-readiness.sql
+7. database/production-qol-workflows.sql
+8. database/production-live-ops.sql
+9. database/production-pilot-experience.sql
+```
+
+## Stage 24 – Final Polish & Operating Model
+
+Stage 24 ist kein weiteres Featurepaket, sondern eine Bedienbarkeits- und Betriebsreife-Schicht.
+
+Neue Bereiche:
+
+- `/admin/launch-room` – gefuehrte Startzentrale: Was ist heute zu tun?
+- `/admin/ux-review` – optische und funktionale UX-Pruefung.
+- `/admin/release-notes` – sichtbarer Buildstand und Changelog.
+- `/admin/continuous-improvement` – bekannte Restthemen und naechster sinnvoller Schritt.
+- `/api/ux-audit` – maschinenlesbarer UX-/Readiness-Status.
+- `/api/release-notes` – maschinenlesbare Release Notes.
+
+Neue SQL-Datei:
+
+```txt
+10. database/production-final-polish.sql
+```
+
+Vollstaendige SQL-Reihenfolge:
+
+```txt
+1. database/schema.sql
+2. database/supabase-pilot.sql
+3. database/pilot-seed.sql
+4. database/production-hardening.sql
+5. database/production-core.sql
+6. database/production-readiness.sql
+7. database/production-qol-workflows.sql
+8. database/production-live-ops.sql
+9. database/production-pilot-experience.sql
+10. database/production-final-polish.sql
+```
+
+Neue Pruefung:
+
+```bash
+npm run e2e:final-polish
+```

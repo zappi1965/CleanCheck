@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Card } from "./ui";
 
 type Resource = "customers" | "objects" | "employees" | "schedules" | "checklists";
@@ -34,6 +35,7 @@ export function AdminCrudPage({ config }: { config: Config }) {
   const [selected, setSelected] = useState<Row | null>(null);
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState("Lade Daten …");
+  const formRef = useRef<HTMLDivElement | null>(null);
 
   async function load() {
     setStatus("Lade Daten …");
@@ -101,7 +103,7 @@ export function AdminCrudPage({ config }: { config: Config }) {
           </div>
           <div className="flex gap-2">
             <button onClick={exportCsv} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700">CSV exportieren</button>
-            <button onClick={() => setSelected({ id: "" })} className="rounded-2xl bg-sky-500 px-4 py-3 text-sm font-bold text-white">{config.primaryAction}</button>
+            <button onClick={() => { setSelected({ id: "" }); setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} className="rounded-2xl bg-sky-500 px-4 py-3 text-sm font-bold text-white">{config.primaryAction}</button>
           </div>
         </div>
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -116,14 +118,15 @@ export function AdminCrudPage({ config }: { config: Config }) {
             <tbody>
               {visibleRows.map((row) => <tr key={row.id} className="border-t border-slate-100">
                 {config.columns.map((column, index) => <td key={column} className={`px-4 py-3 ${index === 0 ? "font-bold text-slate-950" : "text-slate-600"}`}>{display(row[column])}</td>)}
-                <td className="px-4 py-3"><div className="flex gap-2"><button onClick={() => setSelected(row)} className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">Bearbeiten</button><button onClick={() => remove(row.id)} className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">Löschen</button></div></td>
+                <td className="px-4 py-3"><div className="flex flex-wrap gap-2"><button onClick={() => { setSelected(row); setStatus(`${display(row.name || row.id)} wird bearbeitet.`); setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">Bearbeiten</button>{config.resource === "objects" && <Link href={`/admin/objects/${encodeURIComponent(row.id)}`} className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-700">Öffnen</Link>}<button onClick={() => remove(row.id)} className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">Löschen</button></div></td>
               </tr>)}
             </tbody>
           </table>
         </div>
       </Card>
 
-      <Card>
+      <div ref={formRef}>
+      <Card key={`${config.resource}-${selected?.id ?? "new"}-${selected ? "edit" : "blank"}`}>
         <h2 className="text-xl font-black">{selected?.id ? "Eintrag bearbeiten" : "Neu anlegen"}</h2>
         <p className="mt-1 text-sm text-slate-500">Speichert lokal und versucht bei gesetzten Supabase-Keys zusätzlich den Pilot-Backend-Write.</p>
         <form action={submit} className="mt-5 grid gap-3">
@@ -131,10 +134,11 @@ export function AdminCrudPage({ config }: { config: Config }) {
             {field.label}
             {field.type === "select" ? <select name={field.name} defaultValue={valueForInput(selected?.[field.name])} className="rounded-2xl border border-slate-200 px-4 py-3 font-normal"><option value="">Bitte wählen</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select> : <input type={field.type || "text"} name={field.name} defaultValue={valueForInput(selected?.[field.name])} placeholder={field.placeholder} className="rounded-2xl border border-slate-200 px-4 py-3 font-normal" />}
           </label>)}
-          <button className="mt-2 rounded-2xl bg-sky-500 px-5 py-3 text-sm font-bold text-white">Speichern</button>
+          <button type="submit" className="mt-2 rounded-2xl bg-sky-500 px-5 py-3 text-sm font-bold text-white">Speichern</button>
           {selected?.id && <button type="button" onClick={() => setSelected(null)} className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700">Abbrechen</button>}
         </form>
       </Card>
+      </div>
     </div>
   );
 }

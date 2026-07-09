@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { areas, checklist, customers, organizations, seedLeads, serviceObjects, shifts, templateLibrary } from "@/lib/demo-data";
 import { appConfig } from "@/lib/config";
@@ -37,6 +38,19 @@ export function CustomerDashboard() {
   return (
     <>
       <PageHeader title="Kunden-Dashboard" subtitle="Übersicht Ihrer Objekte und Reinigungsleistung auf einen Blick." action={<div className="flex gap-2"><select className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold"><option>{object.name}</option><option>Wohnanlage Parkblick</option></select><select className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold"><option>Diese Woche</option><option>Dieser Monat</option></select></div>} />
+      <Card className="mb-6 border-sky-100 bg-gradient-to-br from-sky-50 via-white to-teal-50 p-6">
+        <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
+          <div>
+            <Badge tone="success">Leistungswert sichtbar</Badge>
+            <h2 className="mt-3 text-3xl font-black tracking-tight text-slate-950">Dafür bezahlen Sie: erledigte Einsätze, Nachweise und gelöste Mängel.</h2>
+            <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600">Das Portal übersetzt Reinigungsleistung in nachvollziehbare Zahlen: Pünktlichkeit, Fotobelege, Qualitätsverlauf und offene Maßnahmen statt unklarer Reklamationen.</p>
+          </div>
+          <div className="grid min-w-[15rem] gap-2 rounded-[28px] bg-white/85 p-4 text-sm font-bold shadow-card">
+            <Link href="/customer/monthly" className="rounded-2xl bg-slate-950 px-4 py-3 text-center text-white">Monatswert öffnen</Link>
+            <Link href="/customer/reports" className="rounded-2xl bg-sky-50 px-4 py-3 text-center text-sky-700">Berichte ansehen</Link>
+          </div>
+        </div>
+      </Card>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-7"><KpiCard label="Objekte" value="4" detail="3 aktiv" /><KpiCard label="Geplante Einsätze" value="12" detail="nächste 7 Tage" /><KpiCard label="Abgeschlossen" value={shift.progress === 100 ? "29" : "28"} detail="dieser Monat" tone="success" /><KpiCard label="Offene Mängel" value={`${relevantDefects.filter((d)=>d.status !== "Erledigt").length}`} detail="intern sichtbar" tone="warning" /><KpiCard label="Ø Qualität" value="94%" detail="+3% zur Vorwoche" tone="success" /><KpiCard label="Reklamationen" value={currentRating && currentRating.rating < 4 ? "1" : "0"} detail="intern geprüft" tone="neutral" /><KpiCard label="Pünktlichkeit" value="97%" detail="Check-in Quote" tone="info" /></div>
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.2fr_.8fr]">
         <Card><div className="flex items-start justify-between gap-4"><div><Badge tone={statusTone(shift.status)}>{shift.status === "wartet_auf_freigabe" ? "wartet auf Freigabe" : shift.status}</Badge><h2 className="mt-3 text-2xl font-black">Letzter Einsatz · {object.name}</h2><p className="mt-1 text-slate-500">{object.address} · Mitarbeiter: Anna Kowalska</p></div><p className="text-right text-sm font-semibold text-slate-500">07.07.2026<br/>{formatTime(shift.actualStart)}–{formatTime(shift.actualEnd)}</p></div><p className="mt-5 rounded-2xl bg-teal-50 p-4 text-sm font-semibold text-teal-900">{shift.progress === 100 ? "Alle Reinigungsaufgaben wurden abgeschlossen. Der Bericht ist im Freigabeprozess oder bereits freigegeben." : "Der Einsatz läuft. Fortschritt, Fotos und Mängel werden live aus dem Demo-State angezeigt."}</p><div className="mt-5"><ProgressBar value={shift.progress} /></div></Card>
@@ -96,8 +110,40 @@ export function ModulePage({ title, description, kind = "admin" }: { title: stri
 }
 
 export function OnboardingPage() {
-  const steps = ["Firma/Organisation anlegen", "Erstes Objekt anlegen", "Räume/Bereiche hinzufügen", "Checkliste erstellen", "Mitarbeiter einladen", "Auftraggeber einladen", "QR-Code generieren", "Ersten Einsatz planen", "Testlauf starten"];
-  return <><PageHeader title="Onboarding-Assistent" subtitle="Neue Organisationen landen nicht leer im Dashboard, sondern werden Schritt für Schritt zur ersten nutzbaren Einrichtung geführt." /><Card><div className="flex items-center justify-between"><h2 className="text-xl font-black">67 % abgeschlossen</h2><Badge tone="warning">Fortsetzbar</Badge></div><div className="mt-4"><ProgressBar value={67}/></div><div className="mt-6 grid gap-3 md:grid-cols-3">{steps.map((step,idx)=><div key={step} className="rounded-2xl border border-slate-200 bg-white p-4"><span className={idx<6?"text-teal-600":"text-slate-400"}>{idx<6?"✓":"○"}</span><p className="mt-2 font-bold">{step}</p><p className="mt-1 text-xs text-slate-500">Kann übersprungen und später fortgesetzt werden.</p></div>)}</div></Card></>;
+  const steps = [
+    { label: "Firma/Organisation anlegen", href: "/platform/organizations", done: true, hint: "Mandant und Basisdaten prüfen." },
+    { label: "Erstes Objekt anlegen", href: "/admin/objects", done: true, hint: "Objektstammdaten, Adresse und Nachweise." },
+    { label: "Räume/Bereiche hinzufügen", href: "/admin/objects/obj-001", done: true, hint: "Objektakte mit Bereichen öffnen." },
+    { label: "Checkliste erstellen", href: "/admin/checklists", done: true, hint: "Aufgaben und Fotopflichten definieren." },
+    { label: "Mitarbeiter einladen", href: "/admin/employees", done: true, hint: "Rollen, Sprache und Objektzugriff." },
+    { label: "Auftraggeber einladen", href: "/admin/customers", done: true, hint: "Kunde und Portalzugriff einrichten." },
+    { label: "QR-Code generieren", href: "/admin/qr-center", done: false, hint: "QR-Schild für das konkrete Objekt drucken." },
+    { label: "Ersten Einsatz planen", href: "/admin/schedules", done: false, hint: "Termin, Mitarbeiter und Wiederholung setzen." },
+    { label: "Testlauf starten", href: "/employee/scan", done: false, hint: "Mitarbeiterfluss live prüfen." }
+  ];
+  const done = steps.filter((step) => step.done).length;
+  const progress = Math.round((done / steps.length) * 100);
+  return <>
+    <PageHeader title="Onboarding-Assistent" subtitle="Jeder offene Punkt ist jetzt anklickbar und führt direkt zum passenden Modul." />
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-black">{progress} % abgeschlossen</h2>
+        <Badge tone="warning">{steps.length - done} offene Schritte</Badge>
+      </div>
+      <div className="mt-4"><ProgressBar value={progress}/></div>
+      <div className="mt-6 grid gap-3 md:grid-cols-3">
+        {steps.map((step,idx)=><Link key={step.label} href={step.href} className={`group rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:shadow-card ${step.done ? "border-teal-100 bg-teal-50/60" : "border-amber-200 bg-amber-50/70"}`}>
+          <div className="flex items-center justify-between gap-3">
+            <span className={step.done?"text-teal-600":"text-amber-600"}>{step.done?"✓":"○"}</span>
+            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black text-slate-500 ring-1 ring-slate-200">Schritt {idx+1}</span>
+          </div>
+          <p className="mt-3 font-black text-slate-950 group-hover:text-sky-700">{step.label}</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">{step.hint}</p>
+          <p className="mt-3 text-xs font-black text-sky-600">Öffnen →</p>
+        </Link>)}
+      </div>
+    </Card>
+  </>;
 }
 
 export function ReportsPage({ customer = false }: { customer?: boolean }) {
@@ -123,7 +169,18 @@ export function AuditLogPage() {
 
 export function StoragePage() { const { state } = useDemoState(); return <><PageHeader title="Speicherverwaltung" subtitle="Fotos, Sprachnotizen, PDF-Berichte, Signaturen und Lösch-/Archivierungsregeln pro Organisation." /><div className="grid gap-4 md:grid-cols-4"><KpiCard label="Fotos" value={`${state.photos.length} Dateien`}/><KpiCard label="Sprachnotizen" value="420 MB"/><KpiCard label="PDF-Berichte" value="1,3 GB"/><KpiCard label="Signaturen" value={`${state.signatures.length}`}/></div><Card className="mt-6"><h2 className="font-black">Aufbewahrung</h2><div className="mt-4 grid gap-3 md:grid-cols-2">{["Fotos nach 12 Monaten archivieren", "Sprachnotizen nach 30 Tagen löschen", "PDF-Berichte dauerhaft speichern", "Originalfotos behalten", "komprimierte Fotos für Berichte", "Warnung vor Löschung von Leistungsnachweisen"].map((item)=><label key={item} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3"><input type="checkbox" defaultChecked />{item}</label>)}</div></Card></> }
 
-export function TemplatesPage() { return <><PageHeader title="Vorlagenbibliothek" subtitle="Objekttypen, typische Bereiche, Aufgaben, Frequenzen, Fotopflichten und Mängelarten kopierbar vorbereiten." /><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{templateLibrary.map((tpl)=><Card key={tpl.name}><h2 className="text-xl font-black">{tpl.name}</h2><p className="mt-2 text-sm text-slate-500">Bereiche: {tpl.areas.join(", ")}</p><p className="mt-2 text-sm text-slate-500">Aufgaben: {tpl.tasks.join(", ")}</p><Badge tone="info">{tpl.recommendedPhotoMode}</Badge><button className="mt-4 w-full rounded-2xl bg-sky-500 py-3 font-bold text-white">Vorlage kopieren</button></Card>)}</div></> }
+export function TemplatesPage() {
+  const [copiedTemplate, setCopiedTemplate] = useState<string | null>(null);
+  function copyTemplate(name: string) {
+    setCopiedTemplate(name);
+    try { window.localStorage.setItem("cleancheck:last-template-copy", name); } catch { undefined; }
+  }
+  return <>
+    <PageHeader title="Vorlagenbibliothek" subtitle="Objekttypen, typische Bereiche, Aufgaben, Frequenzen, Fotopflichten und Mängelarten kopierbar vorbereiten." />
+    {copiedTemplate && <Card className="mb-4 border-teal-200 bg-teal-50"><Badge tone="success">Vorlage übernommen</Badge><p className="mt-2 text-sm font-semibold text-teal-900">{copiedTemplate} wurde in den Demo-Arbeitsbereich kopiert. Lege daraus nun ein Objekt oder eine Checkliste an.</p><div className="mt-3 flex flex-wrap gap-2"><ButtonLink href="/admin/smart-setup" variant="secondary">Smart Setup öffnen</ButtonLink><ButtonLink href="/admin/checklists" variant="secondary">Checklisten öffnen</ButtonLink></div></Card>}
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{templateLibrary.map((tpl)=><Card key={tpl.name}><h2 className="text-xl font-black">{tpl.name}</h2><p className="mt-2 text-sm text-slate-500">Bereiche: {tpl.areas.join(", ")}</p><p className="mt-2 text-sm text-slate-500">Aufgaben: {tpl.tasks.join(", ")}</p><Badge tone="info">{tpl.recommendedPhotoMode}</Badge><button type="button" onClick={() => copyTemplate(tpl.name)} className="mt-4 w-full rounded-2xl bg-sky-500 px-4 py-3 font-bold text-white">Vorlage kopieren</button></Card>)}</div>
+  </>
+}
 
 export function AiSettingsPage() { return <><PageHeader title="KI-Assistenz" subtitle="KI erzeugt nur Vorschläge. Menschen prüfen, bearbeiten, übernehmen oder lehnen ab." /><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{["Mängelbeschreibung aus Foto", "Sprachnotiz transkribieren", "Berichtszusammenfassung", "Monatsbericht", "Qualitätsanalyse", "Checklisten-Vorschläge", "Kundenantwort formulieren"].map((item)=><Card key={item}><Badge tone="info">Review erforderlich</Badge><h2 className="mt-3 font-black">{item}</h2><p className="mt-2 text-sm text-slate-500">Provider-Adapter vorbereitet. Kein kritischer Schritt läuft ungeprüft automatisch.</p></Card>)}</div></> }
 
