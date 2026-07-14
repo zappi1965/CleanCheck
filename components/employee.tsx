@@ -304,15 +304,20 @@ function VoiceNoteRecorder({ onUploaded }: { onUploaded: (url: string) => void }
       recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-        const form = new FormData();
-        form.append("file", blob, `voice-${Date.now()}.webm`);
-        form.append("bucket", "voice-notes");
-        form.append("shiftId", "shift-today");
-        form.append("area", "Mangelmeldung");
-        const response = await fetch("/api/storage/upload", { method: "POST", body: form });
-        const payload = await response.json();
-        onUploaded(payload.url || "lokale Sprachnotiz gespeichert");
-        setStatus(`Sprachnotiz gespeichert · ${(blob.size / 1024).toFixed(1)} KB`);
+        try {
+          const form = new FormData();
+          form.append("file", blob, `voice-${Date.now()}.webm`);
+          form.append("bucket", "voice-notes");
+          form.append("shiftId", "shift-today");
+          form.append("area", "Mangelmeldung");
+          const response = await fetch("/api/storage/upload", { method: "POST", body: form });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || !payload.ok || !payload.url) throw new Error(payload.message || "Sprachnotiz konnte nicht hochgeladen werden.");
+          onUploaded(payload.url);
+          setStatus(`Sprachnotiz gespeichert · ${(blob.size / 1024).toFixed(1)} KB`);
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : "Sprachnotiz konnte nicht hochgeladen werden.");
+        }
       };
       recorder.start();
       setRecording(true);

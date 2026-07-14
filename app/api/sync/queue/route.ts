@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { appendJsonItem, readJsonFile } from "@/lib/server-store";
+import { appendJsonItem, readJsonFile, writeJsonFile } from "@/lib/server-store";
 import { checkInPilotShift, checkOutPilotShift, createPilotDefect, createPilotPhoto, readPilotState, setPilotTaskCompleted } from "@/lib/pilot-store";
 import { createDeviceSignature } from "@/lib/signatures";
 import type { OfflineQueueItem } from "@/lib/demo-state-shared";
@@ -10,6 +10,13 @@ import { validateShiftCompletion } from "@/lib/proof-rules";
 
 const allowedTypes = new Set<OfflineQueueItem["type"]>(["checkin", "task", "photo", "defect", "signature", "checkout"]);
 type ProcessedSync = { id: string; organizationId: string; itemId: string; createdAt: string };
+
+const PROCESSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const PROCESSED_MAX_ENTRIES = 5000;
+
+function pruneProcessed(entries: ProcessedSync[], now = Date.now()) {
+  return entries.filter((entry) => now - Date.parse(entry.createdAt) < PROCESSED_RETENTION_MS).slice(0, PROCESSED_MAX_ENTRIES);
+}
 
 function text(value: unknown, max = 500) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -102,7 +109,9 @@ export async function POST(request: Request) {
   const queue = Array.isArray(body.queue) ? body.queue.slice(0, 50) as OfflineQueueItem[] : [];
   if (!queue.length) return NextResponse.json({ ok: true, syncedIds: [], failed: [] });
 
-  const processed = await readJsonFile<ProcessedSync[]>("sync-processed.json", []);
+  const processedRaw = await readJsonFile<ProcessedSync[]>("sync-processed.json", []);
+  const processed = pruneProcessed(processedRaw);
+  if (processed.length !== processedRaw.length) await writeJsonFile("sync-processed.json", processed);
   const already = new Set(processed.filter((entry) => entry.organizationId === auth.session.organizationId).map((entry) => entry.itemId));
   const syncedIds: string[] = [];
   const failed: Array<{ id: string; message: string }> = [];

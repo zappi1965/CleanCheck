@@ -31,6 +31,10 @@ function queueItem(type: OfflineQueueItem["type"], entityId: string, payload: Re
   return { id: `queue-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`, type, entityId, status: "pending", createdAt: nowIso(), payload };
 }
 
+function localId(prefix: string) {
+  return `${prefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
 async function jsonRequest(url: string, init: RequestInit) {
   const response = await fetch(url, init);
   const payload = await response.json().catch(() => ({}));
@@ -113,7 +117,7 @@ export function useDemoState() {
     },
     addPhoto(area: string, type: DemoPhoto["type"] = "after", patch: Partial<DemoPhoto> = {}) {
       setState((current) => {
-        const photo: DemoPhoto = { id: patch.id || `photo-${Date.now()}`, shiftId: "shift-today", area, type, createdAt: nowIso(), visibleToCustomer: true, note: `${area} dokumentiert`, uploadMode: "demo", ...patch };
+        const photo: DemoPhoto = { id: patch.id || localId("photo"), shiftId: "shift-today", area, type, createdAt: nowIso(), visibleToCustomer: true, note: `${area} dokumentiert`, uploadMode: "demo", ...patch };
         const alreadyPersisted = patch.uploadMode === "local-public" || patch.uploadMode === "supabase-storage";
         const payload = { ...photo } as unknown as Record<string, unknown>;
         if (navigator.onLine && !alreadyPersisted) {
@@ -132,7 +136,7 @@ export function useDemoState() {
     addDefect(input: { areaId: string; title: string; description: string; priority: DefectPriority; potentialExtraService?: boolean }) {
       setState((current) => {
         const defect: Defect = {
-          id: `def-${Date.now()}`,
+          id: localId("def"),
           shiftId: "shift-today",
           objectId: "obj-buero",
           areaId: input.areaId,
@@ -164,7 +168,7 @@ export function useDemoState() {
       setState((current) => {
         const imageUrl = typeof input === "string" ? input : input?.imageUrl;
         const signature = {
-          id: typeof input === "object" ? input.id || `sig-${Date.now()}` : `sig-${Date.now()}`,
+          id: typeof input === "object" ? input.id || localId("sig") : localId("sig"),
           shiftId: typeof input === "object" ? input.shiftId || "shift-today" : "shift-today",
           signedBy: typeof input === "object" ? input.signedBy || input.signerName || "Anna Kowalska" : "Anna Kowalska",
           signerName: typeof input === "object" ? input.signerName || input.signedBy || "Anna Kowalska" : "Anna Kowalska",

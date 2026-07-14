@@ -13,10 +13,20 @@ export function requestFingerprint(request: Request, scope: string) {
   return `${scope}:${ip}`;
 }
 
+const MAX_BUCKETS = 10_000;
+
+function pruneExpired(now: number) {
+  if (buckets.size < MAX_BUCKETS) return;
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key);
+  }
+}
+
 export function consumeRateLimit(key: string, limit: number, windowMs: number) {
   const now = Date.now();
   const current = buckets.get(key);
   if (!current || current.resetAt <= now) {
+    pruneExpired(now);
     buckets.set(key, { count: 1, resetAt: now + windowMs });
     return { allowed: true, remaining: Math.max(0, limit - 1), retryAfterSeconds: Math.ceil(windowMs / 1000) };
   }
