@@ -41,7 +41,7 @@ export function productionModeSummary() {
     backendMode: getRuntimeBackendMode(),
     supabaseConfigured: isSupabaseReady(),
     demoFallbackAllowed: canUseDemoFallback(),
-    strictAuth: process.env.AUTH_GUARD === "strict",
+    strictAuth: process.env.NODE_ENV === "production" || process.env.AUTH_GUARD !== "off",
     strictProof: process.env.PROOF_ENFORCEMENT_MODE === "strict" || process.env.NEXT_PUBLIC_PROOF_ENFORCEMENT_MODE === "strict",
     strictRls: process.env.RLS_TEST_MODE === "strict",
     appUrl: process.env.NEXT_PUBLIC_APP_URL || null

@@ -1,115 +1,121 @@
 import { createInitialDemoState, makeActivity, makeAudit, normalizeDemoState, nowIso, type DemoPhoto, type DemoReport, type DemoState } from "./demo-state-shared";
-import { checklist } from "./demo-data";
+import type { CleanCheckSession } from "./session";
 import type { Defect, Shift } from "./types";
-import { hasSupabaseServer, supabaseRest } from "./supabase-rest";
+import { getSupabaseConfig, supabaseUserRest } from "./supabase-rest";
 import { shouldFailInsteadOfFallback } from "./runtime-mode";
-import { mapDbDefect, mapDbPhoto, mapDbReport, mapDbShift, priorityToDb, reportStatusToDb, shiftStatusToDb } from "./supabase-mappers";
+import { defectStatusToDb, mapDbDefect, mapDbPhoto, mapDbReport, mapDbShift, priorityToDb, reportStatusToDb, shiftStatusToDb } from "./supabase-mappers";
 import { readJsonFile, writeJsonFile } from "./server-store";
 
 const STORE = "demo-state.json";
-const DEMO_ORG_UUID = "00000000-0000-0000-0000-000000000001";
-const DEMO_OBJECT_UUID = "20000000-0000-0000-0000-000000000001";
-const DEMO_SHIFT_UUID = "50000000-0000-0000-0000-000000000001";
-const DEMO_EMPLOYEE_UUID = "30000000-0000-0000-0000-000000000004";
-const DEMO_CHECKLIST_UUID = "40000000-0000-0000-0000-000000000001";
-const DEMO_AREA_UUID = "21000000-0000-0000-0000-000000000003";
+export type PilotContext = Pick<CleanCheckSession, "mode" | "accessToken" | "organizationId" | "userId" | "role" | "name">;
 
-export function isSupabasePilotEnabled() {
-  return hasSupabaseServer() && process.env.NEXT_PUBLIC_BACKEND_MODE === "supabase-pilot";
+function canUseUserSupabase(context?: PilotContext): context is PilotContext & { accessToken: string } {
+  const mode = process.env.NEXT_PUBLIC_BACKEND_MODE || process.env.BACKEND_MODE || "demo";
+  return Boolean(context?.mode === "supabase" && context.accessToken && getSupabaseConfig()?.anonKey && (mode === "supabase" || mode === "supabase-pilot" || mode === "live"));
 }
 
-export async function readPilotState(): Promise<DemoState> {
-  if (isSupabasePilotEnabled()) {
+/** Legacy service-role pilot writes are intentionally disabled. */
+export function isSupabasePilotEnabled(context?: PilotContext) {
+  return canUseUserSupabase(context);
+}
+
+async function userRest<T>(context: PilotContext & { accessToken: string }, path: string, init: RequestInit = {}) {
+  return supabaseUserRest<T>(path, context.accessToken, init);
+}
+
+function orgQuery(context: PilotContext) {
+  return `organization_id=eq.${encodeURIComponent(context.organizationId)}`;
+}
+
+async function resolveByExternalId(context: PilotContext & { accessToken: string }, table: string, externalId: string, select = "id,organization_id") {
+  const rows = await userRest<Array<Record<string, unknown>>>(context, `/rest/v1/${table}?${orgQuery(context)}&or=(external_id.eq.${encodeURIComponent(externalId)},id.eq.${encodeURIComponent(externalId)})&select=${select}&limit=1`);
+  return rows[0] || null;
+}
+
+export async function readPilotState(context?: PilotContext): Promise<DemoState> {
+  if (canUseUserSupabase(context)) {
     try {
-      return await readSupabasePilotState();
+      return await readSupabasePilotState(context);
     } catch (error) {
       if (shouldFailInsteadOfFallback()) throw error;
-      console.warn("Supabase pilot state failed, using local fallback", error);
+      console.warn("Supabase user pilot state failed, using local demo fallback", error);
     }
   }
   return readJsonFile<DemoState>(STORE, createInitialDemoState());
 }
 
-export async function writePilotState(state: DemoState): Promise<DemoState> {
+export async function writePilotState(state: DemoState, context?: PilotContext): Promise<DemoState> {
+  if (canUseUserSupabase(context)) throw new Error("Komplette Zustands-Snapshots dürfen im Live-Modus nicht geschrieben werden.");
   const next = normalizeDemoState(state);
   await writeJsonFile(STORE, next);
   return next;
 }
 
-async function readSupabasePilotState(): Promise<DemoState> {
-  const [shifts, defects, photos, reports] = await Promise.all([
-    supabaseRest<Record<string, unknown>[]>("/rest/v1/pilot_shifts?select=*&order=scheduled_start.asc"),
-    supabaseRest<Record<string, unknown>[]>("/rest/v1/pilot_defects?select=*&order=created_at.desc"),
-    supabaseRest<Record<string, unknown>[]>("/rest/v1/pilot_photos?select=*&order=timestamp.desc"),
-    supabaseRest<Record<string, unknown>[]>("/rest/v1/pilot_reports?select=*&order=created_at.desc")
+async function readSupabasePilotState(context: PilotContext & { accessToken: string }): Promise<DemoState> {
+  const filter = `${orgQuery(context)}`;
+  const [shifts, defects, photos, reports, completedRows] = await Promise.all([
+    userRest<Record<string, unknown>[]>(context, `/rest/v1/pilot_shifts?${filter}&select=*&order=scheduled_start.asc`),
+    userRest<Record<string, unknown>[]>(context, `/rest/v1/pilot_defects?${filter}&select=*&order=created_at.desc`),
+    userRest<Record<string, unknown>[]>(context, `/rest/v1/pilot_photos?${filter}&select=*&order=timestamp.desc`),
+    userRest<Record<string, unknown>[]>(context, `/rest/v1/pilot_reports?${filter}&select=*&order=created_at.desc`),
+    userRest<Array<{ shift_external_id?: string; checklist_task_external_id?: string }>>(context, `/rest/v1/pilot_shift_tasks?${filter}&completed=eq.true&select=shift_external_id,checklist_task_external_id`)
   ]);
-  const mappedShifts = shifts.map(mapDbShift);
-  const mappedDefects = defects.map(mapDbDefect);
-  const mappedPhotos = photos.map(mapDbPhoto);
-  const mappedReports = reports.map(mapDbReport);
-  const completed = await readCompletedTaskExternalIds();
+  const completedTaskIdsByShift: Record<string, string[]> = {};
+  for (const row of completedRows) {
+    if (!row.shift_external_id || !row.checklist_task_external_id) continue;
+    completedTaskIdsByShift[row.shift_external_id] ||= [];
+    completedTaskIdsByShift[row.shift_external_id].push(row.checklist_task_external_id);
+  }
+  const initial = createInitialDemoState();
   return normalizeDemoState({
-    ...createInitialDemoState(),
-    shifts: mappedShifts.length ? mappedShifts : createInitialDemoState().shifts,
-    completedTaskIds: completed.length ? completed : createInitialDemoState().completedTaskIds,
-    photos: mappedPhotos,
-    defects: mappedDefects,
-    reports: mappedReports.length ? mappedReports : createInitialDemoState().reports,
-    activities: [makeActivity("Supabase-Pilotdaten geladen", "info"), ...createInitialDemoState().activities],
-    auditLogs: [makeAudit("Supabase gelesen", "pilot_state", "Einsatzdaten aus Postgres/API geladen", "System"), ...createInitialDemoState().auditLogs],
+    ...initial,
+    shifts: shifts.map(mapDbShift),
+    completedTaskIds: completedTaskIdsByShift["shift-today"] || [],
+    completedTaskIdsByShift,
+    photos: photos.map(mapDbPhoto),
+    defects: defects.map(mapDbDefect),
+    reports: reports.map(mapDbReport),
+    activities: [makeActivity("RLS-geschützte Supabase-Daten geladen", "info")],
+    auditLogs: [],
+    ratings: [],
+    signatures: [],
+    offlineQueue: [],
     syncStatus: "online",
     lastUpdated: nowIso()
   });
 }
 
-async function readCompletedTaskExternalIds() {
-  try {
-    const rows = await supabaseRest<Array<{ checklist_task_external_id?: string; completed: boolean }>>("/rest/v1/pilot_shift_tasks?shift_external_id=eq.shift-today&completed=eq.true&select=checklist_task_external_id,completed");
-    return rows.map((row) => row.checklist_task_external_id).filter((id): id is string => Boolean(id));
-  } catch {
-    return [];
-  }
+export async function readPilotShifts(context?: PilotContext): Promise<Shift[]> {
+  return (await readPilotState(context)).shifts;
 }
 
-export async function readPilotShifts(): Promise<Shift[]> {
-  const state = await readPilotState();
-  return state.shifts;
-}
-
-export async function updatePilotShift(id: string, patch: Partial<Shift>) {
-  if (isSupabasePilotEnabled()) {
-    try {
-      const dbPatch: Record<string, unknown> = {};
-      if (patch.status) dbPatch.status = shiftStatusToDb[patch.status];
-      if (typeof patch.progress === "number") dbPatch.progress = patch.progress;
-      if (patch.actualStart !== undefined) dbPatch.actual_start = patch.actualStart;
-      if (patch.actualEnd !== undefined) dbPatch.actual_end = patch.actualEnd;
-      const rows = await supabaseRest<Record<string, unknown>[]>(`/rest/v1/shifts?or=(external_id.eq.${encodeURIComponent(id)},id.eq.${encodeURIComponent(id)})&select=*`, {
-        method: "PATCH",
-        headers: { prefer: "return=representation" },
-        body: JSON.stringify(dbPatch)
-      });
-      await writeAudit("Einsatz aktualisiert", "shift", id, patch);
-      return rows[0] ? mapDbShift(rows[0]) : null;
-    } catch (error) {
-      if (shouldFailInsteadOfFallback()) throw error;
-      console.warn("Supabase shift update failed", error);
-    }
+export async function updatePilotShift(id: string, patch: Partial<Shift>, context?: PilotContext) {
+  if (canUseUserSupabase(context)) {
+    const current = await resolveByExternalId(context, "shifts", id, "id,organization_id,external_id,status");
+    if (!current) return null;
+    const dbPatch: Record<string, unknown> = {};
+    if (patch.status) dbPatch.status = shiftStatusToDb[patch.status];
+    if (typeof patch.progress === "number") dbPatch.progress = Math.max(0, Math.min(100, Math.round(patch.progress)));
+    if (patch.actualStart !== undefined) dbPatch.actual_start = patch.actualStart;
+    if (patch.actualEnd !== undefined) dbPatch.actual_end = patch.actualEnd;
+    const rows = await userRest<Record<string, unknown>[]>(context, `/rest/v1/shifts?id=eq.${encodeURIComponent(String(current.id))}&select=*`, { method: "PATCH", headers: { prefer: "return=representation" }, body: JSON.stringify(dbPatch) });
+    await writeAudit("Einsatz aktualisiert", "shift", id, patch, context);
+    return rows[0] ? mapDbShift(rows[0]) : null;
   }
   const state = await readJsonFile<DemoState>(STORE, createInitialDemoState());
+  if (!state.shifts.some((shift) => shift.id === id)) return null;
   const next = normalizeDemoState({ ...state, shifts: state.shifts.map((shift) => shift.id === id ? { ...shift, ...patch } : shift) });
   await writeJsonFile(STORE, next);
   return next.shifts.find((shift) => shift.id === id) || null;
 }
 
-export async function readPilotDefects(): Promise<Defect[]> {
-  const state = await readPilotState();
-  return state.defects;
+export async function readPilotDefects(context?: PilotContext): Promise<Defect[]> {
+  return (await readPilotState(context)).defects;
 }
 
-export async function createPilotDefect(input: Partial<Defect>) {
+export async function createPilotDefect(input: Partial<Defect>, context?: PilotContext) {
   const defect: Defect = {
-    id: input.id || `def-${Date.now()}`,
+    id: input.id || `def-${crypto.randomUUID()}`,
     shiftId: input.shiftId || "shift-today",
     objectId: input.objectId || "obj-buero",
     areaId: input.areaId || "area-wc-d",
@@ -117,113 +123,95 @@ export async function createPilotDefect(input: Partial<Defect>) {
     description: input.description || "",
     priority: input.priority || "Mittel",
     status: input.status || "Neu",
-    reportedBy: input.reportedBy || "u-employee",
+    reportedBy: input.reportedBy || context?.userId || "u-employee",
     visibleToCustomer: input.visibleToCustomer ?? true,
     potentialExtraService: input.potentialExtraService ?? true,
     createdAt: input.createdAt || nowIso(),
     updatedAt: nowIso()
   };
-  if (isSupabasePilotEnabled()) {
-    try {
-      const rows = await supabaseRest<Record<string, unknown>[]>("/rest/v1/defects?select=*", {
-        method: "POST",
-        headers: { prefer: "return=representation" },
-        body: JSON.stringify({
-          external_id: defect.id,
-          organization_id: DEMO_ORG_UUID,
-          shift_id: DEMO_SHIFT_UUID,
-          object_id: DEMO_OBJECT_UUID,
-          area_id: DEMO_AREA_UUID,
-          title: defect.title,
-          description: defect.description,
-          priority: priorityToDb[defect.priority],
-          status: "new",
-          reported_by: DEMO_EMPLOYEE_UUID,
-          visible_to_customer: defect.visibleToCustomer,
-          potential_extra_service: defect.potentialExtraService
-        })
-      });
-      await writeAudit("Mangel erstellt", "defect", defect.id, defect);
-      return rows[0] ? mapDbDefect(rows[0]) : defect;
-    } catch (error) {
-      if (shouldFailInsteadOfFallback()) throw error;
-      console.warn("Supabase defect create failed", error);
-    }
+  if (canUseUserSupabase(context)) {
+    const [shift, object, area] = await Promise.all([
+      resolveByExternalId(context, "shifts", defect.shiftId, "id,organization_id,status"),
+      resolveByExternalId(context, "objects", defect.objectId, "id,organization_id"),
+      resolveByExternalId(context, "object_areas", defect.areaId, "id,organization_id")
+    ]);
+    if (!object || (defect.shiftId && !shift)) throw new Error("Zugehöriger Einsatz oder Objekt wurde nicht gefunden.");
+    const rows = await userRest<Record<string, unknown>[]>(context, "/rest/v1/defects?select=*", {
+      method: "POST", headers: { prefer: "return=representation" }, body: JSON.stringify({
+        external_id: defect.id,
+        organization_id: context.organizationId,
+        shift_id: shift?.id || null,
+        object_id: object.id,
+        area_id: area?.id || null,
+        title: defect.title.slice(0, 180),
+        description: defect.description.slice(0, 4000),
+        priority: priorityToDb[defect.priority],
+        status: defectStatusToDb[defect.status],
+        reported_by: context.userId,
+        visible_to_customer: defect.visibleToCustomer,
+        potential_extra_service: defect.potentialExtraService
+      })
+    });
+    await writeAudit("Mangel erstellt", "defect", defect.id, defect, context);
+    return rows[0] ? mapDbDefect(rows[0]) : defect;
   }
   const state = await readJsonFile<DemoState>(STORE, createInitialDemoState());
-  const next = normalizeDemoState({ ...state, defects: [defect, ...state.defects] });
+  const next = normalizeDemoState({ ...state, defects: [defect, ...state.defects.filter((item) => item.id !== defect.id)] });
   await writeJsonFile(STORE, next);
   return defect;
 }
 
-
-export async function updatePilotDefect(id: string, patch: Partial<Defect>) {
-  if (isSupabasePilotEnabled()) {
-    try {
-      const dbPatch: Record<string, unknown> = {};
-      if (patch.title !== undefined) dbPatch.title = patch.title;
-      if (patch.description !== undefined) dbPatch.description = patch.description;
-      if (patch.priority !== undefined) dbPatch.priority = priorityToDb[patch.priority];
-      if (patch.status !== undefined) {
-        dbPatch.status = String(patch.status).toLowerCase().replace(" ", "_");
-      }
-      if (patch.visibleToCustomer !== undefined) dbPatch.visible_to_customer = patch.visibleToCustomer;
-      if (patch.potentialExtraService !== undefined) dbPatch.potential_extra_service = patch.potentialExtraService;
-      dbPatch.updated_at = nowIso();
-      const rows = await supabaseRest<Record<string, unknown>[]>(`/rest/v1/defects?or=(external_id.eq.${encodeURIComponent(id)},id.eq.${encodeURIComponent(id)})&select=*`, {
-        method: "PATCH",
-        headers: { prefer: "return=representation" },
-        body: JSON.stringify(dbPatch)
-      });
-      await writeAudit("Mangel aktualisiert", "defect", id, patch);
-      return rows[0] ? mapDbDefect(rows[0]) : null;
-    } catch (error) {
-      if (shouldFailInsteadOfFallback()) throw error;
-      console.warn("Supabase defect update failed", error);
-    }
+export async function updatePilotDefect(id: string, patch: Partial<Defect>, context?: PilotContext) {
+  if (canUseUserSupabase(context)) {
+    const current = await resolveByExternalId(context, "defects", id, "id,organization_id,external_id");
+    if (!current) return null;
+    const dbPatch: Record<string, unknown> = { updated_at: nowIso() };
+    if (patch.title !== undefined) dbPatch.title = patch.title.slice(0, 180);
+    if (patch.description !== undefined) dbPatch.description = patch.description.slice(0, 4000);
+    if (patch.priority !== undefined) dbPatch.priority = priorityToDb[patch.priority];
+    if (patch.status !== undefined) dbPatch.status = defectStatusToDb[patch.status];
+    if (patch.visibleToCustomer !== undefined) dbPatch.visible_to_customer = patch.visibleToCustomer;
+    if (patch.potentialExtraService !== undefined) dbPatch.potential_extra_service = patch.potentialExtraService;
+    const rows = await userRest<Record<string, unknown>[]>(context, `/rest/v1/defects?id=eq.${encodeURIComponent(String(current.id))}&select=*`, { method: "PATCH", headers: { prefer: "return=representation" }, body: JSON.stringify(dbPatch) });
+    await writeAudit("Mangel aktualisiert", "defect", id, patch, context);
+    return rows[0] ? mapDbDefect(rows[0]) : null;
   }
   const state = await readJsonFile<DemoState>(STORE, createInitialDemoState());
+  if (!state.defects.some((defect) => defect.id === id)) return null;
   const next = normalizeDemoState({ ...state, defects: state.defects.map((defect) => defect.id === id ? { ...defect, ...patch, updatedAt: nowIso() } : defect) });
   await writeJsonFile(STORE, next);
   return next.defects.find((defect) => defect.id === id) || null;
 }
 
-export async function readPilotReports(): Promise<DemoReport[]> {
-  const state = await readPilotState();
-  return state.reports;
+export async function readPilotReports(context?: PilotContext): Promise<DemoReport[]> {
+  return (await readPilotState(context)).reports;
 }
 
-export async function updatePilotReport(id: string, patch: Partial<DemoReport>) {
-  if (isSupabasePilotEnabled()) {
-    try {
-      const dbPatch: Record<string, unknown> = {};
-      if (patch.status) {
-        dbPatch.status = reportStatusToDb[patch.status];
-        dbPatch.customer_visible = patch.status === "freigegeben" || patch.status === "gesendet";
-      }
-      if (patch.summary !== undefined) dbPatch.summary = patch.summary;
-      if (patch.approvedAt !== undefined) dbPatch.approved_at = patch.approvedAt;
-      const rows = await supabaseRest<Record<string, unknown>[]>(`/rest/v1/reports?or=(external_id.eq.${encodeURIComponent(id)},id.eq.${encodeURIComponent(id)})&select=*`, {
-        method: "PATCH",
-        headers: { prefer: "return=representation" },
-        body: JSON.stringify(dbPatch)
-      });
-      await writeAudit("Bericht aktualisiert", "report", id, patch);
-      return rows[0] ? mapDbReport(rows[0]) : null;
-    } catch (error) {
-      if (shouldFailInsteadOfFallback()) throw error;
-      console.warn("Supabase report update failed", error);
+export async function updatePilotReport(id: string, patch: Partial<DemoReport>, context?: PilotContext) {
+  if (canUseUserSupabase(context)) {
+    const current = await resolveByExternalId(context, "reports", id, "id,organization_id,external_id");
+    if (!current) return null;
+    const dbPatch: Record<string, unknown> = {};
+    if (patch.status) {
+      dbPatch.status = reportStatusToDb[patch.status];
+      dbPatch.customer_visible = patch.status === "freigegeben" || patch.status === "gesendet";
     }
+    if (patch.summary !== undefined) dbPatch.summary = patch.summary.slice(0, 8000);
+    if (patch.approvedAt !== undefined) dbPatch.approved_at = patch.approvedAt;
+    const rows = await userRest<Record<string, unknown>[]>(context, `/rest/v1/reports?id=eq.${encodeURIComponent(String(current.id))}&select=*`, { method: "PATCH", headers: { prefer: "return=representation" }, body: JSON.stringify(dbPatch) });
+    await writeAudit("Bericht aktualisiert", "report", id, patch, context);
+    return rows[0] ? mapDbReport(rows[0]) : null;
   }
   const state = await readJsonFile<DemoState>(STORE, createInitialDemoState());
+  if (!state.reports.some((report) => report.id === id)) return null;
   const next = normalizeDemoState({ ...state, reports: state.reports.map((report) => report.id === id ? { ...report, ...patch } : report) });
   await writeJsonFile(STORE, next);
   return next.reports.find((report) => report.id === id) || null;
 }
 
-export async function createPilotPhoto(input: Partial<DemoPhoto>) {
+export async function createPilotPhoto(input: Partial<DemoPhoto>, context?: PilotContext) {
   const photo: DemoPhoto = {
-    id: input.id || `photo-${Date.now()}`,
+    id: input.id || `photo-${crypto.randomUUID()}`,
     shiftId: input.shiftId || "shift-today",
     taskId: input.taskId,
     area: input.area || "Objekt",
@@ -235,118 +223,87 @@ export async function createPilotPhoto(input: Partial<DemoPhoto>) {
     uploadMode: input.uploadMode || "local-public",
     sizeBytes: input.sizeBytes || 0
   };
-  if (isSupabasePilotEnabled()) {
-    try {
-      const rows = await supabaseRest<Record<string, unknown>[]>("/rest/v1/photos?select=*", {
-        method: "POST",
-        headers: { prefer: "return=representation" },
-        body: JSON.stringify({
-          external_id: photo.id,
-          organization_id: DEMO_ORG_UUID,
-          shift_id: DEMO_SHIFT_UUID,
-          area_id: DEMO_AREA_UUID,
-          type: photo.type,
-          url: photo.url,
-          uploaded_by: DEMO_EMPLOYEE_UUID,
-          visible_to_customer: photo.visibleToCustomer,
-          ai_description: photo.note,
-          timestamp: photo.createdAt
-        })
-      });
-      await writeAudit("Foto hochgeladen", "photo", photo.id, photo);
-      return rows[0] ? mapDbPhoto(rows[0]) : photo;
-    } catch (error) {
-      if (shouldFailInsteadOfFallback()) throw error;
-      console.warn("Supabase photo create failed", error);
+  if (canUseUserSupabase(context)) {
+    const shift = await resolveByExternalId(context, "shifts", photo.shiftId, "id,organization_id,status");
+    if (!shift) throw new Error("Einsatz nicht gefunden.");
+    let taskId: unknown = null;
+    if (photo.taskId) {
+      const rows = await userRest<Array<{ id: string }>>(context, `/rest/v1/pilot_shift_tasks?${orgQuery(context)}&shift_external_id=eq.${encodeURIComponent(photo.shiftId)}&checklist_task_external_id=eq.${encodeURIComponent(photo.taskId)}&select=id&limit=1`);
+      taskId = rows[0]?.id || null;
     }
+    const rows = await userRest<Record<string, unknown>[]>(context, "/rest/v1/photos?select=*", { method: "POST", headers: { prefer: "return=representation" }, body: JSON.stringify({
+      external_id: photo.id,
+      organization_id: context.organizationId,
+      shift_id: shift.id,
+      task_id: taskId,
+      type: photo.type,
+      url: photo.url,
+      uploaded_by: context.userId,
+      visible_to_customer: photo.visibleToCustomer,
+      ai_description: photo.note?.slice(0, 1000),
+      timestamp: photo.createdAt
+    }) });
+    await writeAudit("Foto gespeichert", "photo", photo.id, { shiftId: photo.shiftId, taskId: photo.taskId }, context);
+    return rows[0] ? mapDbPhoto(rows[0]) : photo;
   }
   const state = await readJsonFile<DemoState>(STORE, createInitialDemoState());
-  const next = normalizeDemoState({ ...state, photos: [photo, ...state.photos] });
+  const next = normalizeDemoState({ ...state, photos: [photo, ...state.photos.filter((item) => item.id !== photo.id)] });
   await writeJsonFile(STORE, next);
   return photo;
 }
 
-export async function completePilotShift() {
-  if (!isSupabasePilotEnabled()) {
-    if (shouldFailInsteadOfFallback()) throw new Error("Einsatzabschluss braucht Supabase im Produktivmodus.");
-    return;
-  }
-  const completedAt = nowIso();
-  await updatePilotShift("shift-today", { status: "wartet_auf_freigabe", progress: 100, actualEnd: completedAt });
-  await updatePilotReport("report-shift-today", {
-    status: "wartet auf Freigabe",
-    summary: "Einsatz abgeschlossen: Pflichtaufgaben erledigt, Fotodokumentation und Mängel wurden für die interne Freigabe vorbereitet.",
-    createdAt: completedAt
-  });
-  await supabaseRest("/rest/v1/shift_tasks?shift_id=eq.50000000-0000-0000-0000-000000000001", {
-    method: "PATCH",
-    body: JSON.stringify({ completed: true, completed_at: completedAt, completed_by: DEMO_EMPLOYEE_UUID })
-  }).catch(() => undefined);
+export async function writeAudit(actionType: string, entityType: string, entityId: string, afterValue?: unknown, context?: PilotContext) {
+  if (!canUseUserSupabase(context)) return;
+  await userRest(context, "/rest/v1/audit_logs", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({
+    organization_id: context.organizationId,
+    actor_user_id: context.userId,
+    actor_role: context.role,
+    action_type: actionType.slice(0, 160),
+    entity_type: entityType.slice(0, 100),
+    entity_external_id: entityId.slice(0, 200),
+    after_value: afterValue || null
+  }) });
 }
 
-export async function writeAudit(actionType: string, entityType: string, entityId: string, afterValue?: unknown) {
-  if (!isSupabasePilotEnabled()) return;
-  try {
-    await supabaseRest("/rest/v1/audit_logs", {
-      method: "POST",
-      body: JSON.stringify({
-        organization_id: DEMO_ORG_UUID,
-        actor_user_id: DEMO_EMPLOYEE_UUID,
-        actor_role: "employee",
-        action_type: actionType,
-        entity_type: entityType,
-        entity_external_id: entityId,
-        after_value: afterValue || null
-      })
-    });
-  } catch (error) {
-    console.warn("Audit write failed", error);
-  }
-}
-
-export async function checkInPilotShift(id: string, input: { qrToken?: string; withoutQrReason?: string; latitude?: number; longitude?: number; locationStatus?: string } = {}) {
+export async function checkInPilotShift(id: string, input: { qrToken?: string; withoutQrReason?: string; latitude?: number; longitude?: number; locationStatus?: string } = {}, context?: PilotContext) {
   const startedAt = nowIso();
-  const shift = await updatePilotShift(id, { status: "gestartet", actualStart: startedAt });
-  if (isSupabasePilotEnabled()) {
-    await supabaseRest("/rest/v1/checkins", {
-      method: "POST",
-      body: JSON.stringify({
-        organization_id: DEMO_ORG_UUID,
-        shift_id: DEMO_SHIFT_UUID,
-        user_id: DEMO_EMPLOYEE_UUID,
-        type: "checkin",
-        timestamp: startedAt,
-        gps_lat: input.latitude ?? null,
-        gps_lng: input.longitude ?? null,
-        location_status: input.locationStatus || "not_requested",
-        without_qr_reason: input.withoutQrReason || null
-      })
-    }).catch((error) => { if (shouldFailInsteadOfFallback()) throw error; });
-    await writeAudit(input.withoutQrReason ? "Einsatz ohne QR gestartet" : "QR-Check-in", "shift", id, input);
+  if (canUseUserSupabase(context)) {
+    const shift = await resolveByExternalId(context, "shifts", id, "id,organization_id,status,assigned_employee_id");
+    if (!shift) return null;
+    await userRest(context, "/rest/v1/checkins", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({
+      organization_id: context.organizationId,
+      shift_id: shift.id,
+      user_id: context.userId,
+      type: "checkin",
+      timestamp: startedAt,
+      gps_lat: input.latitude ?? null,
+      gps_lng: input.longitude ?? null,
+      gps_status: input.locationStatus || "not_requested"
+    }) });
+    const updated = await updatePilotShift(id, { status: "gestartet", actualStart: startedAt }, context);
+    await writeAudit(input.withoutQrReason ? "Einsatz ohne QR gestartet" : "QR-Check-in", "shift", id, { locationStatus: input.locationStatus, withoutQrReason: input.withoutQrReason }, context);
+    return updated;
   }
+  const shift = await updatePilotShift(id, { status: "gestartet", actualStart: startedAt }, context);
   return shift;
 }
 
-export async function setPilotTaskCompleted(shiftId: string, taskId: string, completed: boolean, note = "") {
-  if (isSupabasePilotEnabled()) {
-    try {
-      const completedAt = completed ? nowIso() : null;
-      const shiftTaskExternalId = `shift-${taskId}`;
-      await supabaseRest(`/rest/v1/shift_tasks?external_id=eq.${encodeURIComponent(shiftTaskExternalId)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ completed, completed_at: completedAt, completed_by: completed ? DEMO_EMPLOYEE_UUID : null, proof_note: note, updated_by: DEMO_EMPLOYEE_UUID })
-      });
-      await writeAudit(completed ? "Aufgabe abgehakt" : "Aufgabe wieder geöffnet", "shift_task", taskId, { completed, note });
-    } catch (error) {
-      if (shouldFailInsteadOfFallback()) throw error;
-      console.warn("Supabase task completion failed", error);
-    }
+export async function setPilotTaskCompleted(shiftId: string, taskId: string, completed: boolean, note = "", context?: PilotContext) {
+  if (canUseUserSupabase(context)) {
+    const rows = await userRest<Array<{ id: string }>>(context, `/rest/v1/pilot_shift_tasks?${orgQuery(context)}&shift_external_id=eq.${encodeURIComponent(shiftId)}&checklist_task_external_id=eq.${encodeURIComponent(taskId)}&select=id&limit=1`);
+    const shiftTask = rows[0];
+    if (!shiftTask) throw new Error("Aufgabe gehört nicht zu diesem Einsatz.");
+    await userRest(context, `/rest/v1/shift_tasks?id=eq.${encodeURIComponent(shiftTask.id)}`, { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ completed, completed_at: completed ? nowIso() : null, completed_by: completed ? context.userId : null, note: note.slice(0, 1000) }) });
+    await writeAudit(completed ? "Aufgabe abgehakt" : "Aufgabe wieder geöffnet", "shift_task", taskId, { shiftId, completed, note: note.slice(0, 1000) }, context);
+    return readPilotState(context);
   }
   const state = await readJsonFile<DemoState>(STORE, createInitialDemoState());
-  const nextCompleted = completed ? Array.from(new Set([...state.completedTaskIds, taskId])) : state.completedTaskIds.filter((id) => id !== taskId);
+  const currentIds = state.completedTaskIdsByShift?.[shiftId] || (shiftId === "shift-today" ? state.completedTaskIds : []);
+  const nextCompleted = completed ? Array.from(new Set([...currentIds, taskId])) : currentIds.filter((id) => id !== taskId);
   const next = normalizeDemoState({
     ...state,
-    completedTaskIds: nextCompleted,
+    completedTaskIds: shiftId === "shift-today" ? nextCompleted : state.completedTaskIds,
+    completedTaskIdsByShift: { ...(state.completedTaskIdsByShift || { "shift-today": state.completedTaskIds }), [shiftId]: nextCompleted },
     activities: [makeActivity(`Aufgabe ${completed ? "erledigt" : "wieder geöffnet"}: ${taskId}`, completed ? "success" : "warning"), ...state.activities],
     auditLogs: [makeAudit(completed ? "Aufgabe abgehakt" : "Aufgabe wieder geöffnet", taskId, note || "Core API"), ...state.auditLogs]
   });
@@ -354,15 +311,22 @@ export async function setPilotTaskCompleted(shiftId: string, taskId: string, com
   return next;
 }
 
-export async function checkOutPilotShift(id: string) {
+export async function checkOutPilotShift(id: string, context?: PilotContext) {
   const endedAt = nowIso();
-  if (isSupabasePilotEnabled()) {
-    await supabaseRest("/rest/v1/checkins", {
-      method: "POST",
-      body: JSON.stringify({ organization_id: DEMO_ORG_UUID, shift_id: DEMO_SHIFT_UUID, user_id: DEMO_EMPLOYEE_UUID, type: "checkout", timestamp: endedAt })
-    }).catch((error) => { if (shouldFailInsteadOfFallback()) throw error; });
+  if (canUseUserSupabase(context)) {
+    const shift = await resolveByExternalId(context, "shifts", id, "id,organization_id,status,assigned_employee_id");
+    if (!shift) throw new Error("Einsatz nicht gefunden.");
+    await userRest(context, "/rest/v1/checkins", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ organization_id: context.organizationId, shift_id: shift.id, user_id: context.userId, type: "checkout", timestamp: endedAt }) });
   }
-  await updatePilotShift(id, { status: "wartet_auf_freigabe", actualEnd: endedAt, progress: 100 });
-  await writeAudit("Check-out gespeichert", "shift", id, { endedAt });
-  return readPilotState();
+  await updatePilotShift(id, { status: "wartet_auf_freigabe", actualEnd: endedAt, progress: 100 }, context);
+  await writeAudit("Check-out gespeichert", "shift", id, { endedAt }, context);
+  return readPilotState(context);
+}
+
+export async function completePilotShift(context?: PilotContext, shiftId = "shift-today") {
+  const completedAt = nowIso();
+  await updatePilotShift(shiftId, { status: "wartet_auf_freigabe", progress: 100, actualEnd: completedAt }, context);
+  const reports = await readPilotReports(context);
+  const report = reports.find((item) => item.shiftId === shiftId);
+  if (report) await updatePilotReport(report.id, { status: "wartet auf Freigabe", summary: "Einsatz abgeschlossen und für die interne Freigabe vorbereitet.", createdAt: completedAt }, context);
 }

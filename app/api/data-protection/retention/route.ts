@@ -5,7 +5,7 @@ import { emitDomainEvent } from "@/lib/domain-events";
 
 export async function GET() {
   const auth = await requireApiRole(["service_admin", "platform_admin", "team_lead"]);
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   const organizationId = auth.ok ? auth.session.organizationId : undefined;
   const policy = await getRetentionPolicy(organizationId);
   const erasureRequests = await listErasureRequests();
@@ -14,7 +14,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const auth = await requireApiRole(["service_admin", "platform_admin"]);
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const item = await createErasureRequest({

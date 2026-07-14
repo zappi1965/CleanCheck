@@ -1,3 +1,4 @@
+import { requireApiRole } from "@/lib/api-security";
 import { NextResponse } from "next/server";
 import { buildRlsTestPlan } from "@/lib/rls-test-matrix";
 import { getRetentionPolicy } from "@/lib/data-protection";
@@ -5,6 +6,8 @@ import { productionModeSummary } from "@/lib/runtime-mode";
 import { getProductionReadiness } from "@/lib/production-readiness";
 
 export async function GET() {
+  const auth = await requireApiRole(["service_admin", "team_lead", "platform_admin"]);
+  if (!auth.ok) return auth.response;
   const runtime = productionModeSummary();
   const readiness = await getProductionReadiness();
   const rls = buildRlsTestPlan();

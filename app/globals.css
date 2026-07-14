@@ -509,3 +509,60 @@ summary { user-select: none; }
   .phone-shell { width: min(100%, 350px); height: 760px; min-height: 760px; }
   .hero-phone-wide .phone-shell { width: min(100%, 354px); height: 770px; min-height: 770px; }
 }
+
+/* V2.1 production polish: consistent controls, mobile safe areas and calmer motion. */
+:root { color-scheme: light; }
+
+body { overflow-x: hidden; }
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  min-height: 48px;
+  border-radius: 1rem;
+  background-color: rgba(255,255,255,.96);
+}
+textarea { min-height: 112px; resize: vertical; }
+input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; }
+
+.card {
+  box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 16px 45px rgba(15,23,42,.055);
+}
+.card:hover { border-color: rgba(203,213,225,.95); }
+
+.app-topbar {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+.mobile-bottom-nav {
+  box-shadow: 0 -12px 35px rgba(15,23,42,.08);
+}
+
+.mobile-app-canvas {
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+.mobile-app-canvas::-webkit-scrollbar { display: none; }
+
+@media (max-width: 767px) {
+  .card { padding: 1rem; border-radius: 1.35rem; }
+  .safe-table { min-width: 680px; }
+  table { font-size: .8125rem; }
+  thead th { position: static; }
+  button, a, input, select, textarea { scroll-margin-bottom: 7rem; }
+}
+
+@media (hover: none) {
+  .card:hover { transform: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal-motion { opacity: 1 !important; filter: none !important; transform: none !important; }
+}

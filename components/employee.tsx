@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { areas, checklist, serviceObjects } from "@/lib/demo-data";
 import { resolveQrToken } from "@/lib/qr";
 import { useDemoState } from "@/lib/demo-state";
@@ -216,7 +216,7 @@ export function ObjectCheckScreen() {
       <ButtonLink href="/employee/guided/shift-today" className="mt-3 w-full">Geführten Einsatzmodus öffnen</ButtonLink>
       <ButtonLink href="/employee/signature" variant="secondary" className="mt-3 w-full">Digitale Signatur</ButtonLink>
       <ButtonLink href="/employee/complete" className="mt-3 w-full text-base">Einsatz abschließen</ButtonLink>
-      <div className={`mt-4 rounded-2xl p-4 text-sm ${missingRequiredPhotos > 0 ? "bg-amber-50 text-amber-900" : "bg-teal-50 text-teal-900"}`}>{missingRequiredPhotos > 0 ? `${missingRequiredPhotos} Foto-Nachweise sind noch offen. Für die Demo kann trotzdem abgeschlossen werden; im Pilot würde hier eine Eskalation entstehen.` : "Pflichtfotos vollständig. Einsatz kann abgeschlossen werden."}</div>
+      <div className={`mt-4 rounded-2xl p-4 text-sm ${missingRequiredPhotos > 0 ? "bg-amber-50 text-amber-900" : "bg-teal-50 text-teal-900"}`}>{missingRequiredPhotos > 0 ? `${missingRequiredPhotos} Foto-Nachweise sind noch offen. Der Abschluss bleibt bis zum vollständigen Nachweis gesperrt.` : "Pflichtfotos vollständig. Einsatz kann abgeschlossen werden."}</div>
     </MobilePage>
   );
 }
@@ -243,10 +243,11 @@ export function PhotoDocumentation() {
       form.append("shiftId", "shift-today");
       form.append("area", section);
       const response = await fetch("/api/storage/upload", { method: "POST", body: form });
-      const payload = await response.json();
-      addPhoto(section, type, { url: payload.url, uploadMode: payload.mode, sizeBytes: payload.sizeBytes, note: `${section} · ${payload.fileName || "Foto"}` });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok || !payload.url) throw new Error(payload.message || "Upload fehlgeschlagen");
+      addPhoto(section, type, { id: payload.photo?.id, url: payload.url, uploadMode: payload.mode, sizeBytes: payload.sizeBytes, note: `${section} · ${payload.fileName || "Foto"}` });
     } catch {
-      addPhoto(section, type, { note: `${section} lokal vorgemerkt · Upload fehlgeschlagen` });
+      window.dispatchEvent(new CustomEvent("cleancheck-toast", { detail: { tone: "danger", message: "Foto konnte nicht hochgeladen werden und zählt nicht als Nachweis." } }));
     } finally {
       setUploading(null);
     }
@@ -329,7 +330,6 @@ export function SignatureScreen() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
   const [signerName, setSignerName] = useState("Anna Kowalska");
-  const [signerRole, setSignerRole] = useState<"employee" | "customer" | "team_lead" | "service_admin" | "property_manager">("employee");
   const [consent, setConsent] = useState(true);
   const [status, setStatus] = useState("Bereit zur Unterschrift auf diesem Gerät.");
   const [locationStatus, setLocationStatus] = useState<"not_requested" | "granted" | "denied" | "unavailable">("not_requested");
@@ -417,17 +417,33 @@ export function SignatureScreen() {
       form.append("shiftId", "shift-today");
       form.append("area", "Vor-Ort-Unterschrift");
       const response = await fetch("/api/storage/upload", { method: "POST", body: form });
-      const payload = await response.json();
-      url = payload.url || dataUrl;
-    } catch {}
+      const upload = await response.json().catch(() => ({}));
+      if (!response.ok || !upload.ok || !upload.url) throw new Error(upload.message || "Signaturbild konnte nicht gespeichert werden.");
+      url = upload.url;
+    } catch (error) {
+      if (navigator.onLine) {
+        setStatus(error instanceof Error ? error.message : "Signaturbild konnte nicht gespeichert werden.");
+        return;
+      }
+    }
     const deviceLabel = `${navigator.platform || "Gerät"} · ${navigator.userAgent.slice(0, 80)}`;
-    const payload = { shiftId: "shift-today", signerName, signerRole, signatureMethod: "drawn_on_device" as const, imageUrl: url, deviceLabel, consentText: "Ich bestätige die dokumentierte Leistung / Abnahme auf diesem Gerät.", locationStatus, signedAt: new Date().toISOString() };
-    await fetch("/api/signatures", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }).catch(() => undefined);
-    saveSignature({ signedBy: signerName, ...payload });
+    const payload = { shiftId: "shift-today", signerName, signerRole: "employee" as const, signatureMethod: "drawn_on_device" as const, imageUrl: url, deviceLabel, consentText: "Ich bestätige die dokumentierte Leistung / Abnahme auf diesem Gerät.", locationStatus, signedAt: new Date().toISOString() };
+    if (!navigator.onLine) {
+      saveSignature({ signedBy: signerName, ...payload }, false);
+      setStatus("Unterschrift wurde offline gespeichert und wird später synchronisiert.");
+      return;
+    }
+    const signatureResponse = await fetch("/api/signatures", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null);
+    const signatureResult = await signatureResponse?.json().catch(() => ({}));
+    if (!signatureResponse?.ok || !signatureResult?.ok) {
+      setStatus(signatureResult?.message || "Unterschrift konnte nicht serverseitig gespeichert werden.");
+      return;
+    }
+    saveSignature({ ...signatureResult.item, signedBy: signatureResult.item?.signedBy || signerName, ...payload }, true);
     setStatus("Vor-Ort-Unterschrift wurde gespeichert und dem Bericht/Audit-Log zugeordnet.");
   }
 
-  return <MobilePage title="Auf Gerät unterschreiben" eyebrow="Vor-Ort-Abnahme"><Card><Badge tone="info">Finger / Stift / Touchscreen</Badge><h2 className="mt-3 text-2xl font-black">Unterschrift direkt auf diesem Gerät</h2><p className="mt-2 text-sm leading-6 text-slate-600">Mitarbeiter, Objektleiter oder Auftraggeber können direkt auf dem Smartphone oder Tablet unterschreiben. Die Signatur wird als Nachweisbild mit Gerätedaten gespeichert.</p><div className="mt-4 grid gap-3"><input value={signerName} onChange={(event)=>setSignerName(event.target.value)} className="rounded-2xl border border-slate-200 px-4 py-3" placeholder="Name der unterschreibenden Person" /><select value={signerRole} onChange={(event)=>setSignerRole(event.target.value as typeof signerRole)} className="rounded-2xl border border-slate-200 px-4 py-3"><option value="employee">Mitarbeiter</option><option value="customer">Auftraggeber / Kunde</option><option value="team_lead">Objektleiter</option><option value="service_admin">Dienstleister-Admin</option><option value="property_manager">Hausverwaltung</option></select></div><canvas ref={canvasRef} width={720} height={240} onPointerDown={startDraw} onPointerMove={draw} onPointerUp={() => { drawingRef.current = false; }} onPointerLeave={() => { drawingRef.current = false; }} className="mt-4 h-52 w-full touch-none rounded-3xl border-2 border-dashed border-slate-300 bg-white shadow-inner" /><label className="mt-4 flex gap-3 rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-slate-700"><input type="checkbox" checked={consent} onChange={(event)=>setConsent(event.target.checked)} />Ich bestätige die dokumentierte Leistung / Abnahme auf diesem Gerät.</label>{signature && <p className="mt-3 rounded-2xl bg-teal-50 p-3 text-sm font-bold text-teal-700">Gespeichert: {signature.signerName || signature.signedBy} · {signature.signatureMethod === "drawn_on_device" ? "auf Gerät unterschrieben" : "digital bestätigt"}</p>}<p className="mt-3 rounded-2xl bg-white/70 p-3 text-xs font-semibold text-slate-600">Status: {status} · Standort: {locationStatus}</p><div className="mt-4 grid grid-cols-2 gap-3"><button onClick={clear} className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700">Leeren</button><button onClick={requestLocation} className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700">Standortstatus</button></div><button onClick={save} className="mt-3 w-full rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 px-5 py-4 text-sm font-bold text-white">Unterschrift auf Gerät speichern</button><ButtonLink href="/employee/complete" variant="secondary" className="mt-3 w-full">Weiter zum Abschluss</ButtonLink></Card></MobilePage>;
+  return <MobilePage title="Auf Gerät unterschreiben" eyebrow="Vor-Ort-Abnahme"><Card><Badge tone="info">Finger / Stift / Touchscreen</Badge><h2 className="mt-3 text-2xl font-black">Unterschrift direkt auf diesem Gerät</h2><p className="mt-2 text-sm leading-6 text-slate-600">Mitarbeiter, Objektleiter oder Auftraggeber können direkt auf dem Smartphone oder Tablet unterschreiben. Die Signatur wird als Nachweisbild mit Gerätedaten gespeichert.</p><div className="mt-4 grid gap-3"><label className="text-sm font-bold text-slate-700">Name der unterschreibenden Person<input value={signerName} onChange={(event)=>setSignerName(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3" placeholder="Vor- und Nachname" /></label><p className="rounded-2xl bg-sky-50 p-3 text-xs font-semibold text-sky-800">Die Rolle wird aus der angemeldeten Sitzung übernommen und kann nicht im Browser geändert werden.</p></div><canvas ref={canvasRef} width={720} height={240} onPointerDown={startDraw} onPointerMove={draw} onPointerUp={() => { drawingRef.current = false; }} onPointerLeave={() => { drawingRef.current = false; }} className="mt-4 h-52 w-full touch-none rounded-3xl border-2 border-dashed border-slate-300 bg-white shadow-inner" /><label className="mt-4 flex gap-3 rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-slate-700"><input type="checkbox" checked={consent} onChange={(event)=>setConsent(event.target.checked)} />Ich bestätige die dokumentierte Leistung / Abnahme auf diesem Gerät.</label>{signature && <p className="mt-3 rounded-2xl bg-teal-50 p-3 text-sm font-bold text-teal-700">Gespeichert: {signature.signerName || signature.signedBy} · {signature.signatureMethod === "drawn_on_device" ? "auf Gerät unterschrieben" : "digital bestätigt"}</p>}<p className="mt-3 rounded-2xl bg-white/70 p-3 text-xs font-semibold text-slate-600">Status: {status} · Standort: {locationStatus}</p><div className="mt-4 grid grid-cols-2 gap-3"><button onClick={clear} className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700">Leeren</button><button onClick={requestLocation} className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700">Standortstatus</button></div><button onClick={save} className="mt-3 w-full rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 px-5 py-4 text-sm font-bold text-white">Unterschrift auf Gerät speichern</button><ButtonLink href="/employee/complete" variant="secondary" className="mt-3 w-full">Weiter zum Abschluss</ButtonLink></Card></MobilePage>;
 }
 
 export function CompleteShift() {
@@ -440,12 +456,23 @@ export function CompleteShift() {
 
   async function finish(force = false) {
     setStatus("Abschluss wird geprüft …");
-    const response = await fetch("/api/pilot/complete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ shiftId: "shift-today", force }) }).catch(() => null);
-    if (response && !response.ok && !force) {
-      setStatus("Abschluss blockiert: Bitte offene Pflichtnachweise erledigen oder im Demo-Modus Override nutzen.");
+    if (!navigator.onLine) {
+      if (validation.blockers.length > 0) {
+        setStatus("Offline-Abschluss blockiert: Pflichtnachweise müssen zuerst vollständig lokal vorliegen.");
+        return;
+      }
+      completeShift(true);
+      setStatus("Abschluss wurde offline vorgemerkt und wird bei der nächsten Verbindung synchronisiert.");
+      router.push("/employee");
       return;
     }
-    completeShift();
+    const response = await fetch("/api/pilot/complete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ shiftId: "shift-today", force }) }).catch(() => null);
+    const result = await response?.json().catch(() => ({}));
+    if (!response?.ok || !result?.ok) {
+      setStatus(result?.message || "Abschluss konnte nicht gespeichert werden. Bitte erneut versuchen.");
+      return;
+    }
+    completeShift(false);
     router.push("/customer");
   }
 
@@ -464,16 +491,24 @@ export function CompleteShift() {
 }
 
 function MobileHeader({ title, eyebrow = "CleanCheck" }: { title: string; eyebrow?: string }) {
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
   return (
     <>
-      <div className="phone-status-bar"><span>09:41</span><span>5G · 88%</span></div>
+      <div className="phone-status-bar"><span>09:41</span><span>{online ? "5G" : "Offline"} · 88%</span></div>
       <header className="app-topbar">
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-sky-600">{eyebrow}</p>
-            <h1 className="mt-1 text-xl font-black text-slate-950">{title}</h1>
+          <div className="min-w-0">
+            <p className="truncate text-[11px] font-bold uppercase tracking-[0.18em] text-sky-600">{eyebrow}</p>
+            <h1 className="mt-1 truncate text-xl font-black text-slate-950">{title}</h1>
           </div>
-          <Badge tone="success">online</Badge>
+          <Badge tone={online ? "success" : "warning"}>{online ? "online" : "offline"}</Badge>
         </div>
       </header>
     </>
@@ -481,19 +516,22 @@ function MobileHeader({ title, eyebrow = "CleanCheck" }: { title: string; eyebro
 }
 
 function MobileBottomNav() {
+  const pathname = usePathname();
   const items = [
     ["/employee", "◷", "Einsatz"],
     ["/employee/scan", "⌁", "Scan"],
     ["/employee/defects/new", "!", "Mängel"],
     ["/login", "◎", "Profil"]
   ] as const;
-
-  return <nav className="mobile-bottom-nav"><div className="mx-auto grid max-w-md grid-cols-4 gap-1">{items.map(([href, icon, label])=><Link key={href} href={href} className="rounded-2xl px-2 py-2.5 text-center text-xs font-bold text-slate-600 hover:bg-slate-50"><div className="text-base leading-none">{icon}</div><div className="mt-1">{label}</div></Link>)}</div></nav>;
+  return <nav aria-label="Mitarbeiter-Navigation" className="mobile-bottom-nav"><div className="mx-auto grid max-w-md grid-cols-4 gap-1">{items.map(([href, icon, label]) => {
+    const active = href === "/employee" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+    return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`rounded-2xl px-2 py-2.5 text-center text-xs font-bold transition ${active ? "bg-sky-50 text-sky-700" : "text-slate-500 hover:bg-slate-50"}`}><div className="text-base leading-none">{icon}</div><div className="mt-1 truncate">{label}</div></Link>;
+  })}</div></nav>;
 }
 
 function MobilePage({ title, eyebrow, children }: { title: string; eyebrow?: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-100 px-3 py-4 sm:px-6 sm:py-8">
+    <div className="min-h-screen bg-slate-100 px-0 py-0 sm:px-6 sm:py-8">
       <PhoneFrame>
         <AppViewport>
           <div className="min-h-[756px] pb-24">

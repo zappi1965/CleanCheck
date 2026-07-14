@@ -60,7 +60,7 @@ function fromDbLead(row: Record<string, unknown>): Lead {
 
 export async function GET() {
   const auth = await requireApiPermission("manage_customers");
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   if (hasSupabaseServer()) {
     try {
       const rows = await supabaseRest<Record<string, unknown>[]>("/rest/v1/leads?select=*&order=created_at.desc");
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   const auth = await requireApiPermission("manage_customers");
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({})) as { id: string; patch: Partial<Lead> };
   if (!body.id) return NextResponse.json({ ok: false, message: "Lead-ID fehlt." }, { status: 400 });
   if (hasSupabaseServer()) {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Card } from "./ui";
 
 type Resource = "customers" | "objects" | "employees" | "schedules" | "checklists";
@@ -37,15 +37,15 @@ export function AdminCrudPage({ config }: { config: Config }) {
   const [status, setStatus] = useState("Lade Daten …");
   const formRef = useRef<HTMLDivElement | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     setStatus("Lade Daten …");
     const response = await fetch(`/api/admin/${config.resource}`, { cache: "no-store" });
     const payload = await response.json();
     setRows(payload.items || []);
     setStatus(`${payload.items?.length || 0} Einträge geladen`);
-  }
+  }, [config.resource]);
 
-  useEffect(() => { load().catch(() => setStatus("Konnte Daten nicht laden.")); }, []);
+  useEffect(() => { load().catch(() => setStatus("Konnte Daten nicht laden.")); }, [load]);
 
   const visibleRows = useMemo(() => {
     const term = filter.toLowerCase().trim();

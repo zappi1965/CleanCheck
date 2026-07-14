@@ -1,31 +1,34 @@
 import { NextResponse } from "next/server";
-import { getBackendHealth, supabasePilotNotes } from "@/lib/backend";
-import { getSupabaseConfig, hasSupabaseServer, supabaseRest } from "@/lib/supabase-rest";
+import { getBackendHealth } from "@/lib/backend";
+import { getSupabaseConfig } from "@/lib/supabase-rest";
+import { requireApiRole } from "@/lib/api-security";
 
 export async function GET() {
+  const auth = await requireApiRole(["service_admin", "platform_admin"]);
+  if (!auth.ok) return auth.response;
   const cfg = getSupabaseConfig();
   const checks: Record<string, unknown> = {
-    env: {
-      NEXT_PUBLIC_SUPABASE_URL: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
-      SUPABASE_SERVICE_ROLE_KEY: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-      NEXT_PUBLIC_BACKEND_MODE: process.env.NEXT_PUBLIC_BACKEND_MODE || "demo-local"
-    },
     backend: getBackendHealth(),
-    supabaseConfigured: Boolean(cfg),
-    supabaseServer: hasSupabaseServer(),
-    notes: supabasePilotNotes
+    configuration: {
+      supabaseUrl: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
+      anonKey: Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+      serviceRoleKey: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+      sessionSecret: Boolean(process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32),
+      mode: process.env.NEXT_PUBLIC_BACKEND_MODE || "demo-local"
+    },
+    databaseReachable: false,
+    storageReachable: false
   };
-  if (hasSupabaseServer()) {
+  if (cfg?.url && cfg.serviceRoleKey) {
     try {
-      const orgs = await supabaseRest<Array<{ count: number }>>("/rest/v1/organizations?select=*&limit=1");
-      checks.databaseReachable = Array.isArray(orgs);
-      const buckets = await fetch(`${cfg!.url}/storage/v1/bucket`, { headers: { apikey: cfg!.serviceRoleKey!, authorization: `Bearer ${cfg!.serviceRoleKey!}` } });
-      checks.storageReachable = buckets.ok;
-    } catch (error) {
+      const database = await fetch(`${cfg.url}/rest/v1/organizations?select=id&limit=1`, { headers: { apikey: cfg.serviceRoleKey, authorization: `Bearer ${cfg.serviceRoleKey}` }, cache: "no-store" });
+      checks.databaseReachable = database.ok;
+      const storage = await fetch(`${cfg.url}/storage/v1/bucket`, { headers: { apikey: cfg.serviceRoleKey, authorization: `Bearer ${cfg.serviceRoleKey}` }, cache: "no-store" });
+      checks.storageReachable = storage.ok;
+    } catch {
       checks.databaseReachable = false;
-      checks.error = error instanceof Error ? error.message : "Supabase-Check fehlgeschlagen";
+      checks.storageReachable = false;
     }
   }
-  return NextResponse.json(checks);
+  return NextResponse.json({ ok: true, checks });
 }

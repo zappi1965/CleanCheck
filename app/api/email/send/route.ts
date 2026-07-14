@@ -14,7 +14,7 @@ const EmailRequestSchema = z.object({
 
 export async function POST(request: Request) {
   const auth = await requireApiPermission("message_customers");
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   try {
     const input = parseOrThrow(EmailRequestSchema, await request.json().catch(() => ({})));
     const result = await sendEmail({ ...input, organizationId: auth.ok ? auth.session.organizationId : undefined });

@@ -1,18 +1,38 @@
 import { NextResponse } from "next/server";
 import { appendJsonItem, readJsonFile } from "@/lib/server-store";
+import { requireApiSession } from "@/lib/api-security";
 
-type FeedbackItem = { id: string; audience: "admin" | "customer"; type: "bug" | "idea" | "workflow" | "question"; subject: string; body: string; route?: string; status: "offen" | "in_pruefung" | "umgesetzt"; priority: "normal" | "hoch"; createdAt: string };
+type FeedbackItem = { id: string; organizationId: string; createdBy: string; audience: "admin" | "customer"; type: "bug" | "idea" | "workflow" | "question"; subject: string; body: string; route?: string; status: "offen" | "in_pruefung" | "umgesetzt"; priority: "normal" | "hoch"; createdAt: string };
 
-const seed: FeedbackItem[] = [
-  { id: "fb-ui-1", audience: "admin", type: "bug", subject: "DSGVO-Box verdeckte Menüpunkt", body: "In der Sidebar wurde ein Listenpunkt verdeckt. In Stage 17 behoben, als Regressionspunkt weiter beobachtet.", route: "/admin", status: "umgesetzt", priority: "hoch", createdAt: "2026-07-08T18:00:00+02:00" },
-  { id: "fb-flow-1", audience: "customer", type: "workflow", subject: "Monatsbericht soll schneller auffindbar sein", body: "Auftraggeber erwartet Monatswert direkt im Portal. Link wurde im Kundenportal ergänzt.", route: "/customer/monthly", status: "in_pruefung", priority: "normal", createdAt: "2026-07-08T18:15:00+02:00" }
-];
-
-export async function GET() { return NextResponse.json({ ok: true, items: await readJsonFile<FeedbackItem[]>("feedback.json", seed) }); }
+export async function GET() {
+  const auth = await requireApiSession();
+  if (!auth.ok) return auth.response;
+  const all = await readJsonFile<FeedbackItem[]>("feedback.json", []);
+  const items = auth.session.role === "platform_admin" ? all : all.filter((item) => item.organizationId === auth.session.organizationId && (["service_admin", "team_lead"].includes(auth.session.role) || item.createdBy === auth.session.userId));
+  return NextResponse.json({ ok: true, items: items.slice(0, 200) });
+}
 
 export async function POST(request: Request) {
+  const auth = await requireApiSession();
+  if (!auth.ok) return auth.response;
   const input = await request.json().catch(() => ({}));
-  const item: FeedbackItem = { id: `fb-${Date.now()}`, audience: input.audience === "customer" ? "customer" : "admin", type: ["bug", "idea", "workflow", "question"].includes(input.type) ? input.type : "question", subject: String(input.subject || "Neue Rückmeldung").slice(0, 160), body: String(input.body || "").slice(0, 2000), route: String(input.route || "").slice(0, 200), status: "offen", priority: input.type === "bug" ? "hoch" : "normal", createdAt: new Date().toISOString() };
-  await appendJsonItem<FeedbackItem>("feedback.json", item, seed);
-  return NextResponse.json({ ok: true, item });
+  const subject = typeof input.subject === "string" ? input.subject.trim().slice(0, 160) : "";
+  const body = typeof input.body === "string" ? input.body.trim().slice(0, 4000) : "";
+  if (subject.length < 3 || body.length < 3) return NextResponse.json({ ok: false, message: "Betreff und Beschreibung sind erforderlich." }, { status: 422 });
+  const type = ["bug", "idea", "workflow", "question"].includes(String(input.type)) ? input.type as FeedbackItem["type"] : "question";
+  const item: FeedbackItem = {
+    id: `fb-${crypto.randomUUID()}`,
+    organizationId: auth.session.organizationId,
+    createdBy: auth.session.userId,
+    audience: ["customer", "property_manager"].includes(auth.session.role) ? "customer" : "admin",
+    type,
+    subject,
+    body,
+    route: typeof input.route === "string" && input.route.startsWith("/") ? input.route.slice(0, 200) : undefined,
+    status: "offen",
+    priority: type === "bug" ? "hoch" : "normal",
+    createdAt: new Date().toISOString()
+  };
+  await appendJsonItem("feedback.json", item, []);
+  return NextResponse.json({ ok: true, item }, { status: 201 });
 }

@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { areas, checklist, customers, organizations, seedLeads, serviceObjects, shifts, templateLibrary } from "@/lib/demo-data";
-import { appConfig } from "@/lib/config";
+import { areas, checklist, organizations, seedLeads, serviceObjects, shifts, templateLibrary } from "@/lib/demo-data";
 import { useDemoState } from "@/lib/demo-state";
 import { Badge, ButtonLink, Card, KpiCard, PageHeader, ProgressBar } from "./ui";
 import { useLeads } from "./lead-form";
@@ -173,7 +172,7 @@ export function TemplatesPage() {
   const [copiedTemplate, setCopiedTemplate] = useState<string | null>(null);
   function copyTemplate(name: string) {
     setCopiedTemplate(name);
-    try { window.localStorage.setItem("cleancheck:last-template-copy", name); } catch { undefined; }
+    try { window.localStorage.setItem("cleancheck:last-template-copy", name); } catch { /* local storage is optional */ }
   }
   return <>
     <PageHeader title="Vorlagenbibliothek" subtitle="Objekttypen, typische Bereiche, Aufgaben, Frequenzen, Fotopflichten und Mängelarten kopierbar vorbereiten." />

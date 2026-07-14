@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { areas, checklist, serviceObjects } from "@/lib/demo-data";
@@ -15,11 +15,6 @@ function toneFromSeverity(severity: "info" | "warning" | "danger" | "success") {
 
 function areaName(areaId: string) {
   return areas.find((item) => item.id === areaId)?.name || "Bereich";
-}
-
-function time(iso?: string) {
-  if (!iso) return "—";
-  return new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
 
 export function SmartSetupWizard() {

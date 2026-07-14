@@ -60,16 +60,18 @@ export type DemoSignature = {
 
 export type OfflineQueueItem = {
   id: string;
-  type: "task" | "photo" | "defect" | "signature" | "checkout";
+  type: "checkin" | "task" | "photo" | "defect" | "signature" | "checkout";
   entityId: string;
   status: "pending" | "syncing" | "failed";
   createdAt: string;
   lastError?: string;
+  payload?: Record<string, unknown>;
 };
 
 export type DemoState = {
   shifts: Shift[];
   completedTaskIds: string[];
+  completedTaskIdsByShift?: Record<string, string[]>;
   photos: DemoPhoto[];
   defects: Defect[];
   activities: ActivityItem[];
@@ -102,6 +104,7 @@ export function createInitialDemoState(): DemoState {
   return {
     shifts: seedShifts,
     completedTaskIds: ["task-entry", "task-trash", "task-wc"],
+    completedTaskIdsByShift: { "shift-today": ["task-entry", "task-trash", "task-wc"] },
     photos: [
       { id: "photo-entry-1", shiftId: "shift-today", taskId: "task-entry", area: "Eingangsbereich", type: "after", createdAt: "2026-07-07T08:34:00+02:00", visibleToCustomer: true, note: "Eingang sauber dokumentiert", uploadMode: "demo" },
       { id: "photo-kitchen-1", shiftId: "shift-today", taskId: "task-kitchen", area: "Küche", type: "after", createdAt: "2026-07-07T08:42:00+02:00", visibleToCustomer: true, note: "Arbeitsflächen gereinigt", uploadMode: "demo" }
@@ -130,13 +133,22 @@ export function createInitialDemoState(): DemoState {
   };
 }
 
+export function getCompletedTaskIds(state: Pick<DemoState, "completedTaskIds" | "completedTaskIdsByShift">, shiftId = "shift-today") {
+  return shiftId === "shift-today" ? state.completedTaskIds : (state.completedTaskIdsByShift?.[shiftId] || []);
+}
+
 export function normalizeDemoState(state: DemoState): DemoState {
-  const completedCount = state.completedTaskIds.filter((id) => checklist.tasks.some((task) => task.id === id)).length;
-  const progress = Math.round((completedCount / checklist.tasks.length) * 100);
+  const byShift = state.completedTaskIdsByShift || { "shift-today": state.completedTaskIds || [] };
   return {
     ...state,
+    completedTaskIds: byShift["shift-today"] || [],
+    completedTaskIdsByShift: byShift,
     offlineQueue: state.offlineQueue || [],
-    shifts: state.shifts.map((shift) => shift.id === "shift-today" ? { ...shift, progress } : shift),
+    shifts: state.shifts.map((shift) => {
+      const completedCount = getCompletedTaskIds({ ...state, completedTaskIdsByShift: byShift }, shift.id).filter((id) => checklist.tasks.some((task) => task.id === id)).length;
+      const progress = Math.round((completedCount / checklist.tasks.length) * 100);
+      return shift.status === "abgeschlossen" ? shift : { ...shift, progress };
+    }),
     lastUpdated: nowIso()
   };
 }

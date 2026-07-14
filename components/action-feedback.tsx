@@ -12,7 +12,7 @@ export function GlobalActionFeedback() {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    let timer: ReturnType<typeof window.setTimeout> | undefined;
+    let timer: number | undefined;
 
     function onClick(event: MouseEvent) {
       const target = event.target as HTMLElement | null;

@@ -1,6 +1,6 @@
 import { areas, checklist, serviceObjects } from "./demo-data";
-import type { ChecklistTask, Shift } from "./types";
-import type { DemoPhoto, DemoSignature, DemoState } from "./demo-state-shared";
+import type { ChecklistTask } from "./types";
+import { getCompletedTaskIds, type DemoPhoto, type DemoSignature, type DemoState } from "./demo-state-shared";
 
 export type ProofSeverity = "blocker" | "warning" | "info";
 
@@ -83,7 +83,8 @@ export function validateShiftCompletion(state: DemoState, shiftId = "shift-today
   }
 
   const requiredTasks = checklist.tasks.filter((task) => task.required && task.active);
-  const missingRequired = requiredTasks.filter((task) => !state.completedTaskIds.includes(task.id));
+  const completedTaskIds = getCompletedTaskIds(state, shiftId);
+  const missingRequired = requiredTasks.filter((task) => !completedTaskIds.includes(task.id));
   if (config.requireAllRequiredTasks) {
     missingRequired.forEach((task) => blockers.push({
       id: `task-${task.id}`,
@@ -97,7 +98,8 @@ export function validateShiftCompletion(state: DemoState, shiftId = "shift-today
   }
 
   const photoTasks = checklist.tasks.filter((task) => task.active && (task.minPhotos > 0 || ["before", "after", "before_after", "min_one"].includes(task.photoMode)));
-  const missingPhotos = photoTasks.filter((task) => !hasRequiredPhotos(task, state.photos));
+  const shiftPhotos = state.photos.filter((photo) => photo.shiftId === shiftId);
+  const missingPhotos = photoTasks.filter((task) => !hasRequiredPhotos(task, shiftPhotos));
   if (config.requireRequiredPhotos) {
     missingPhotos.forEach((task) => blockers.push({
       id: `photo-${task.id}`,

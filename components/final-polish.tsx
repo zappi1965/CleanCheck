@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { activities, checklist, customers, defects, serviceObjects, shifts } from "@/lib/demo-data";
+import { activities, checklist, customers, serviceObjects } from "@/lib/demo-data";
 import { cleanCheckRelease, releaseNotes, releaseReadinessItems } from "@/lib/release";
 import { useDemoState } from "@/lib/demo-state";
 import { Badge, ButtonLink, Card, EmptyState, KpiCard, PageHeader, ProgressBar } from "./ui";

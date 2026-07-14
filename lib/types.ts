@@ -68,6 +68,8 @@ export interface ObjectArea {
   name: string;
   order: number;
   active: boolean;
+  type?: string;
+  floor?: string;
 }
 
 export interface ChecklistTask {
@@ -150,4 +152,5 @@ export interface Lead {
   createdAt: string;
   notes?: string;
   demoDate?: string;
+  source?: string;
 }
