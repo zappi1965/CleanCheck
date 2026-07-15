@@ -1,8 +1,10 @@
 import { activities, checklist, defects, serviceObjects, shifts } from "./demo-data";
 
 export function generateReportHtml(shiftId: string) {
-  const shift = shifts.find((item) => item.id === shiftId) || shifts[0];
-  const object = serviceObjects.find((item) => item.id === shift.objectId) || serviceObjects[0];
+  const shift = shifts.find((item) => item.id === shiftId);
+  if (!shift) throw new Error("Einsatz nicht gefunden.");
+  const object = serviceObjects.find((item) => item.id === shift.objectId);
+  if (!object) throw new Error("Objekt nicht gefunden.");
   const objectDefects = defects.filter((item) => item.shiftId === shift.id);
   return `
     <article style="font-family: Inter, Arial, sans-serif; padding: 32px; color: #0f172a;">

@@ -60,7 +60,7 @@ export function buildSearchIndex(state: ReturnType<typeof useDemoState>["state"]
     id: `lead-${lead.id}`,
     type: "Lead",
     title: lead.company,
-    detail: `${lead.industry} · ${lead.status} · ${lead.source}`,
+    detail: `${lead.industry} · ${lead.status} · ${lead.source ?? "Direkt"}`,
     href: "/admin/leads",
     tone: "info"
   }));

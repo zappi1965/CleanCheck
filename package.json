@@ -1,12 +1,12 @@
 {
   "name": "cleancheck-mvp",
-  "version": "0.1.0",
+  "version": "2.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run typecheck && npm run lint && next build",
     "start": "next start -p ${PORT:-3000}",
-    "lint": "next lint",
+    "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:unit": "node --import tsx --test tests/*.test.ts",
@@ -18,7 +18,10 @@
     "e2e:live-ops": "node scripts/e2e-live-ops.mjs",
     "e2e:product-polish": "node scripts/e2e-product-polish.mjs",
     "e2e:browser-pilot": "node scripts/e2e-browser-pilot.mjs",
-    "e2e:final-polish": "node scripts/e2e-final-polish.mjs"
+    "e2e:final-polish": "node scripts/e2e-final-polish.mjs",
+    "e2e:analytics": "node scripts/e2e-analytics.mjs",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run audit:buttons",
+    "smoke:security": "node scripts/security-smoke.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -42,6 +45,6 @@
     "tsx": "^4.19.2"
   },
   "engines": {
-    "node": "24.x"
+    "node": ">=20.9.0 <23"
   }
 }

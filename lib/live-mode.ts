@@ -17,7 +17,7 @@ export function getRuntimeMode(): RuntimeMode {
 }
 
 export function isProductionStrict() {
-  return process.env.NODE_ENV === "production" && (process.env.AUTH_GUARD === "strict" || process.env.REQUIRE_SUPABASE === "true");
+  return process.env.NODE_ENV === "production" || process.env.AUTH_GUARD !== "off";
 }
 
 export function requireLiveService(feature: string) {
@@ -48,7 +48,7 @@ export function liveModeChecks(): LiveModeCheck[] {
   const anon = Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   const service = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
   const appUrl = Boolean(process.env.NEXT_PUBLIC_APP_URL);
-  const authStrict = process.env.AUTH_GUARD === "strict";
+  const authStrict = process.env.NODE_ENV === "production" || process.env.AUTH_GUARD !== "off";
   const demoDisabled = process.env.DEMO_FALLBACK === "disabled";
   const resend = Boolean(process.env.RESEND_API_KEY);
   return [
@@ -56,7 +56,7 @@ export function liveModeChecks(): LiveModeCheck[] {
     { id: "supabase_url", label: "Supabase URL", status: supabaseUrl ? "pass" : "fail", detail: supabaseUrl ? "gesetzt" : "fehlt", action: "Supabase Project URL in ENV setzen." },
     { id: "anon_key", label: "Supabase Anon Key", status: anon ? "pass" : "fail", detail: anon ? "gesetzt" : "fehlt", action: "Anon Key in ENV setzen." },
     { id: "service_key", label: "Service Role Key", status: service ? "pass" : "fail", detail: service ? "gesetzt" : "fehlt", action: "Service Role Key nur serverseitig setzen." },
-    { id: "auth", label: "Auth Guard", status: authStrict ? "pass" : "warn", detail: authStrict ? "strict" : "nicht strict", action: "AUTH_GUARD=strict für Live setzen." },
+    { id: "auth", label: "Auth Guard", status: authStrict ? "pass" : "warn", detail: authStrict ? "strict" : "nur lokal explizit deaktiviert", action: "AUTH_GUARD darf in Live nicht auf off stehen." },
     { id: "fallback", label: "Demo-Fallback", status: demoDisabled ? "pass" : "warn", detail: demoDisabled ? "deaktiviert" : "aktiv", action: "DEMO_FALLBACK=disabled für Live setzen." },
     { id: "app_url", label: "App URL", status: appUrl ? "pass" : "warn", detail: appUrl ? process.env.NEXT_PUBLIC_APP_URL! : "fehlt", action: "NEXT_PUBLIC_APP_URL auf Live-Domain setzen." },
     { id: "mail", label: "Mailprovider", status: resend ? "pass" : "warn", detail: resend ? "RESEND_API_KEY gesetzt" : "optional noch nicht verbunden", action: "Für echte Einladungen/Reports RESEND_API_KEY setzen." }

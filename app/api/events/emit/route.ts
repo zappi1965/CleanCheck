@@ -4,14 +4,14 @@ import { requireApiSession } from "@/lib/api-security";
 
 export async function GET() {
   const auth = await requireApiSession();
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   const items = await listDomainEvents();
   return NextResponse.json({ ok: true, items });
 }
 
 export async function POST(request: Request) {
   const auth = await requireApiSession();
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const event = await emitDomainEvent({

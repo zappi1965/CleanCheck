@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { checklist } from "@/lib/demo-data";
 import { useDemoState } from "@/lib/demo-state";
 import { proofIssueTone, validateShiftCompletion } from "@/lib/proof-rules";
-import { Badge, ButtonLink, Card, KpiCard, PageHeader, ProgressBar } from "./ui";
+import { Badge, ButtonLink, Card, KpiCard, PageHeader } from "./ui";
 
 type Readiness = {
   score: number;

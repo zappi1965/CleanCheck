@@ -88,14 +88,14 @@ export type AttentionItem = {
 };
 
 export function getAttentionItems(state: DemoState): AttentionItem[] {
-  const shift = state.shifts.find((item) => item.id === "shift-today") || state.shifts[0];
+  const shift = state.shifts.find((item) => item.id === "shift-today") || null;
   const openDefects = state.defects.filter((item) => item.status !== "Erledigt");
   const highDefects = openDefects.filter((item) => item.priority === "Hoch");
   const missingRequiredPhotos = checklist.tasks.filter((task) => task.minPhotos > 0 && !state.photos.some((photo) => photo.taskId === task.id || photo.area.includes(areaLabel(task.areaId))));
   const reportsWaiting = state.reports.filter((item) => item.status === "wartet auf Freigabe");
   const queueFailed = state.offlineQueue.filter((item) => item.status === "failed");
   const items: AttentionItem[] = [];
-  if (shift.status === "geplant" || shift.status === "überfällig") items.push({ id: "shift-not-started", title: "Einsatz noch nicht gestartet", detail: "Büro Müller GmbH sollte um 08:00 Uhr beginnen.", severity: "warning", owner: "Objektleitung", actionHref: "/admin/shifts" });
+  if (shift && (shift.status === "geplant" || shift.status === "überfällig")) items.push({ id: "shift-not-started", title: "Einsatz noch nicht gestartet", detail: "Büro Müller GmbH sollte um 08:00 Uhr beginnen.", severity: "warning", owner: "Objektleitung", actionHref: "/admin/shifts" });
   if (missingRequiredPhotos.length) items.push({ id: "missing-photos", title: `${missingRequiredPhotos.length} Pflichtfoto-Nachweise fehlen`, detail: missingRequiredPhotos.map((task) => task.title).join(", "), severity: "warning", owner: "Anna Kowalska", actionHref: "/employee/photos" });
   if (highDefects.length) items.push({ id: "high-defects", title: `${highDefects.length} kritischer Mangel offen`, detail: highDefects.map((item) => item.title).join(", "), severity: "danger", owner: "Objektleitung", actionHref: "/admin/defects" });
   if (openDefects.length) items.push({ id: "open-defects", title: `${openDefects.length} Mängel offen`, detail: "Status prüfen, Maßnahme anlegen oder Zusatzleistung vorbereiten.", severity: "warning", owner: "Objektleitung", actionHref: "/admin/defects" });
@@ -184,7 +184,8 @@ export const branchProfiles = [
 ];
 
 export function getQrPrintData(objectId = "obj-buero") {
-  const object = serviceObjects.find((item) => item.id === objectId) || serviceObjects[0];
+  const object = serviceObjects.find((item) => item.id === objectId);
+  if (!object) throw new Error("Objekt nicht gefunden.");
   return {
     object,
     title: "ObjektCheck",

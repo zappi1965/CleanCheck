@@ -1020,3 +1020,66 @@ Neue Pruefung:
 ```bash
 npm run e2e:final-polish
 ```
+
+### Stage 25: Analytics & Heatmap
+
+CleanCheck enthält jetzt eine DSGVO-schonende First-Party-Produktanalyse:
+
+- Seitenaufrufe und durchschnittliche Verweildauer
+- Button- und Link-Klicks ohne Formularinhalte
+- aggregierte Klick-Heatmap pro Route
+- Scrolltiefe
+- Workflow-Funnel für Pilot und Hauptprozesse
+- Admin-Seite `/admin/analytics`
+- Plattform-Seite `/platform/analytics`
+- APIs `/api/analytics/events`, `/api/analytics/summary`, `/api/analytics/heatmap`
+
+Wichtig: Keine Session-Replays, keine Screenshots, keine Formularinhalte. Für die öffentliche Landingpage sollte Tracking erst nach Consent aktiviert werden; im eingeloggten Produktbereich muss die Produktanalyse transparent im Datenschutz-/AV-Kontext beschrieben werden.
+
+Neue SQL-Reihenfolge mit Analytics:
+
+```txt
+1. database/schema.sql
+2. database/supabase-pilot.sql
+3. database/pilot-seed.sql
+4. database/production-hardening.sql
+5. database/production-core.sql
+6. database/production-readiness.sql
+7. database/production-qol-workflows.sql
+8. database/production-live-ops.sql
+9. database/production-pilot-experience.sql
+10. database/production-final-polish.sql
+11. database/production-analytics.sql
+```
+
+---
+
+## V2.1 – Production Pilot, UI/UX & Security Hardening
+
+Der aktuelle Stand erweitert die modulare V2-Plattform um einen Production-Readiness-Sprint:
+
+- vollständig responsive App-Shell mit mobiler Bottom-Navigation und Navigationssuche
+- geführtes Go-live-Onboarding und branchenspezifische Pilotpakete
+- verbesserte mobile Prüf-, Upload-, Offline- und Abschlussabläufe
+- signierte Sessions und standardmäßig geschützte UI-/API-Routen
+- organisations- und rollenbezogene Fachendpunkte
+- private, validierte Uploads und geschützte Dateiauslieferung
+- idempotente Offline-Synchronisation
+- einsatzbezogene Aufgaben- und Nachweisstände
+- neue RLS-/Storage-Härtung unter `database/migrations/20260714_production_pilot_hardening.sql`
+- 19 automatisierte Unit-, Security- und Datenbankstrukturtests
+- wiederholbarer Rollen-/Mandanten-Smoke-Test
+
+Vollständige Hinweise, Testmatrix, Migrationsreihenfolge und bekannte Einschränkungen:
+
+- `PRODUCTION_PILOT_V2_1.md`
+- `CHANGELOG_V2_1.md`
+
+Empfohlene Abschlussprüfung:
+
+```bash
+npm ci
+npm run verify
+npm run smoke:security
+npm run build
+```

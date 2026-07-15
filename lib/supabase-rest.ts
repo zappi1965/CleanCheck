@@ -104,3 +104,61 @@ export async function supabaseUserRest<T>(path: string, accessToken: string, ini
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
+
+export async function uploadToSupabaseStorageAsUser(bucket: string, objectPath: string, bytes: Buffer, contentType: string, accessToken: string) {
+  const cfg = getSupabaseConfig();
+  if (!cfg?.anonKey) throw new Error("Supabase user storage is not configured");
+  const response = await fetch(`${cfg.url}/storage/v1/object/${bucket}/${objectPath}`, {
+    method: "POST",
+    headers: {
+      apikey: cfg.anonKey,
+      authorization: `Bearer ${accessToken}`,
+      "content-type": contentType,
+      "x-upsert": "false"
+    },
+    body: new Uint8Array(bytes)
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`Supabase Storage ${response.status}: ${text}`);
+  }
+  return `${cfg.url}/storage/v1/object/authenticated/${bucket}/${objectPath}`;
+}
+
+
+export async function supabaseAdminInviteUser(email: string, metadata: Record<string, unknown> = {}, redirectTo?: string) {
+  const cfg = getSupabaseConfig();
+  if (!cfg?.serviceRoleKey) throw new Error("Supabase service role key is required for invitations");
+  const body: Record<string, unknown> = { email, data: metadata };
+  if (redirectTo) body.redirect_to = redirectTo;
+  const response = await fetch(`${cfg.url}/auth/v1/invite`, {
+    method: "POST",
+    headers: {
+      apikey: cfg.serviceRoleKey,
+      authorization: `Bearer ${cfg.serviceRoleKey}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(body),
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`Supabase invite ${response.status}: ${text}`);
+  }
+  const result = await response.json() as { id?: string; user?: { id?: string } };
+  const userId = result.id || result.user?.id;
+  if (!userId) throw new Error("Supabase invite returned no user id");
+  return { userId };
+}
+
+
+export async function downloadFromSupabaseStorageAsService(bucket: string, objectPath: string) {
+  const cfg = getSupabaseConfig();
+  if (!cfg?.serviceRoleKey) throw new Error("Supabase service role key is required for protected file delivery");
+  const response = await fetch(`${cfg.url}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath.split("/").map(encodeURIComponent).join("/")}`, {
+    headers: { apikey: cfg.serviceRoleKey, authorization: `Bearer ${cfg.serviceRoleKey}` },
+    cache: "no-store"
+  });
+  if (!response.ok) throw new Error(`Supabase Storage ${response.status}`);
+  return { bytes: await response.arrayBuffer(), contentType: response.headers.get("content-type") || "application/octet-stream" };
+}

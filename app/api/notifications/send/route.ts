@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { appendJsonItem, readJsonFile } from "@/lib/server-store";
 import { sendEmail } from "@/lib/email";
-import { hasSupabaseServer, supabaseRest } from "@/lib/supabase-rest";
-import { requireApiSession } from "@/lib/api-security";
+import { getSupabaseConfig, supabaseUserRest } from "@/lib/supabase-rest";
+import { requireApiRole } from "@/lib/api-security";
 
 export type NotificationLog = {
   id: string;
@@ -14,17 +14,19 @@ export type NotificationLog = {
   status: "queued" | "sent" | "failed" | "demo_logged";
   provider?: string;
   createdAt: string;
+  organizationId: string;
 };
 
 export async function GET() {
-  const auth = await requireApiSession();
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
-  return NextResponse.json({ ok: true, items: await readJsonFile<NotificationLog[]>("notifications.json", []) });
+  const auth = await requireApiRole(["service_admin", "team_lead", "platform_admin"]);
+  if (!auth.ok) return auth.response;
+  const items = await readJsonFile<NotificationLog[]>("notifications.json", []);
+  return NextResponse.json({ ok: true, items: items.filter((item) => auth.session.role === "platform_admin" || item.organizationId === auth.session.organizationId) });
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiSession();
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  const auth = await requireApiRole(["service_admin", "team_lead", "platform_admin"]);
+  if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   const entry: NotificationLog = {
     id: `notif-${Date.now()}`,
@@ -34,7 +36,8 @@ export async function POST(request: Request) {
     subject: String(body.subject || "CleanCheck Benachrichtigung"),
     message: String(body.message || "Benachrichtigung protokolliert."),
     status: "queued",
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    organizationId: auth.session.organizationId
   };
 
   if (entry.channel === "email") {
@@ -46,19 +49,19 @@ export async function POST(request: Request) {
   }
 
   await appendJsonItem<NotificationLog>("notifications.json", entry, []);
-  if (hasSupabaseServer()) {
+  if (auth.session.mode === "supabase" && auth.session.accessToken && getSupabaseConfig()?.anonKey) {
     try {
-      await supabaseRest("/rest/v1/notifications", { method: "POST", body: JSON.stringify({
-        organization_id: auth.ok ? auth.session.organizationId : "00000000-0000-0000-0000-000000000001",
+      await supabaseUserRest("/rest/v1/notifications", auth.session.accessToken, { method: "POST", body: JSON.stringify({
+        organization_id: auth.session.organizationId,
+        user_id: auth.session.userId,
         channel: entry.channel,
         event_type: entry.event,
-        recipient: entry.recipient,
-        subject: entry.subject,
-        message: entry.message,
+        title: entry.subject,
+        body: entry.message,
         status: entry.status
       }) });
     } catch {
-      // Local log remains source of truth for demo/dev.
+      // The local tenant-scoped log remains available when the adapter is not provisioned.
     }
   }
   return NextResponse.json({ ok: true, notification: entry, note: entry.channel === "email" ? "E-Mail-Adapter verarbeitet." : "Provider für diesen Kanal ist als Adapter vorbereitet." });

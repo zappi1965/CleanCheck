@@ -7,6 +7,7 @@ import { LeadInputSchema, parseOrThrow, safeJsonError } from "@/lib/validators";
 import { shouldFailInsteadOfFallback } from "@/lib/runtime-mode";
 import { requireApiPermission } from "@/lib/api-security";
 import { sendEmail } from "@/lib/email";
+import { consumeRateLimit, requestFingerprint } from "@/lib/rate-limit";
 
 const STORE = "leads.json";
 const DEFAULT_ORG_ID = "00000000-0000-0000-0000-000000000001";
@@ -60,7 +61,7 @@ function fromDbLead(row: Record<string, unknown>): Lead {
 
 export async function GET() {
   const auth = await requireApiPermission("manage_customers");
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   if (hasSupabaseServer()) {
     try {
       const rows = await supabaseRest<Record<string, unknown>[]>("/rest/v1/leads?select=*&order=created_at.desc");
@@ -74,11 +75,13 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const rate = consumeRateLimit(requestFingerprint(request, "leads"), 10, 15 * 60 * 1000);
+  if (!rate.allowed) return NextResponse.json({ ok: false, message: "Zu viele Anfragen. Bitte später erneut versuchen." }, { status: 429, headers: { "retry-after": String(rate.retryAfterSeconds) } });
   try {
     const parsed = parseOrThrow(LeadInputSchema, await request.json().catch(() => ({})));
     if (parsed.privacyAccepted !== true) return NextResponse.json({ ok: false, message: "Datenschutz-Zustimmung fehlt." }, { status: 400 });
     const nextLead: Lead = {
-      id: `lead-${Date.now()}`,
+      id: `lead-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
       name: parsed.name,
       company: parsed.company,
       email: parsed.email,
@@ -115,17 +118,33 @@ export async function POST(request: Request) {
   }
 }
 
+function sanitizeLeadPatch(input: Partial<Lead>) {
+  const patch: Partial<Lead> = {};
+  const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : undefined;
+  const statuses: Lead["status"][] = ["Neu", "Kontaktiert", "Demo geplant", "Angebot gesendet", "Gewonnen", "Verloren"];
+  if (statuses.includes(input.status as Lead["status"])) patch.status = input.status;
+  const notes = text(input.notes, 3000);
+  if (notes !== undefined) patch.notes = notes;
+  const demoDate = text(input.demoDate, 40);
+  if (demoDate !== undefined) patch.demoDate = demoDate;
+  const phone = text(input.phone, 80);
+  if (phone !== undefined) patch.phone = phone;
+  return patch;
+}
+
 export async function PATCH(request: Request) {
   const auth = await requireApiPermission("manage_customers");
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({})) as { id: string; patch: Partial<Lead> };
   if (!body.id) return NextResponse.json({ ok: false, message: "Lead-ID fehlt." }, { status: 400 });
+  const patch = sanitizeLeadPatch(body.patch || {});
+  if (!Object.keys(patch).length) return NextResponse.json({ ok: false, message: "Keine gültigen Änderungen übermittelt." }, { status: 422 });
   if (hasSupabaseServer()) {
     try {
       const rows = await supabaseRest<Record<string, unknown>[]>(`/rest/v1/leads?or=(external_id.eq.${encodeURIComponent(body.id)},id.eq.${encodeURIComponent(body.id)})&select=*`, {
         method: "PATCH",
         headers: { prefer: "return=representation" },
-        body: JSON.stringify(toDbLead({ ...body.patch, id: body.id }, true))
+        body: JSON.stringify(toDbLead({ ...patch, id: body.id }, true))
       });
       return NextResponse.json(fromDbLead(rows[0]));
     } catch (error) {
@@ -133,6 +152,6 @@ export async function PATCH(request: Request) {
       console.warn("Supabase leads update failed, using local fallback", error);
     }
   }
-  const updated = await updateJsonItem<Lead>(STORE, body.id, body.patch, seedLeads);
+  const updated = await updateJsonItem<Lead>(STORE, body.id, patch, seedLeads);
   return NextResponse.json(updated);
 }

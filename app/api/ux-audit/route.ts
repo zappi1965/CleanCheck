@@ -1,7 +1,10 @@
+import { requireApiRole } from "@/lib/api-security";
 import { NextResponse } from "next/server";
 import { cleanCheckRelease, releaseReadinessItems } from "@/lib/release";
 
 export async function GET() {
+  const auth = await requireApiRole(["service_admin", "team_lead", "platform_admin"]);
+  if (!auth.ok) return auth.response;
   const checks = [
     { id: "buttons", label: "Buttons have action targets", status: "pass" },
     { id: "layout", label: "Cards protect text overflow and spacing", status: "pass" },

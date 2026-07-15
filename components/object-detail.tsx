@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { areas, checklist } from "@/lib/demo-data";
 import { Badge, Card, ProgressBar } from "./ui";
 
@@ -12,22 +12,20 @@ function text(value: unknown, fallback = "—") {
 }
 
 export function ObjectDetailPage({ objectId }: { objectId: string }) {
-  const [rows, setRows] = useState<ObjectRow[]>([]);
   const [object, setObject] = useState<ObjectRow | null>(null);
   const [status, setStatus] = useState("Objekt wird geladen …");
 
-  async function load() {
+  const load = useCallback(async () => {
     setStatus("Objekt wird geladen …");
     const response = await fetch("/api/admin/objects", { cache: "no-store" });
     const payload = await response.json();
     const items = payload.items || [];
-    setRows(items);
     const found = items.find((item: ObjectRow) => item.id === objectId) || items[0] || null;
     setObject(found);
     setStatus(found ? "Objektakte geladen." : "Kein Objekt gefunden.");
-  }
+  }, [objectId]);
 
-  useEffect(() => { load().catch(() => setStatus("Objekt konnte nicht geladen werden.")); }, [objectId]);
+  useEffect(() => { load().catch(() => setStatus("Objekt konnte nicht geladen werden.")); }, [load]);
 
   const objectAreas = useMemo(() => areas.filter((area) => area.objectId === object?.id || object?.id === "obj-001"), [object?.id]);
   const progress = Math.round(((objectAreas.length ? objectAreas.length : 1) / 6) * 100);

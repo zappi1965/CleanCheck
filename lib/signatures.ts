@@ -1,12 +1,10 @@
 import { createHash } from "crypto";
 import { createInitialDemoState, nowIso, type DemoSignature } from "./demo-state-shared";
-import { hasSupabaseServer, supabaseRest } from "./supabase-rest";
+import type { PilotContext } from "./pilot-store";
+import { getSupabaseConfig, supabaseUserRest } from "./supabase-rest";
 import { shouldFailInsteadOfFallback } from "./runtime-mode";
 import { appendJsonItem, readJsonFile } from "./server-store";
 
-const DEMO_ORG_UUID = "00000000-0000-0000-0000-000000000001";
-const DEMO_SHIFT_UUID = "50000000-0000-0000-0000-000000000001";
-const DEMO_EMPLOYEE_UUID = "30000000-0000-0000-0000-000000000004";
 const STORE = "signatures.json";
 
 export type DeviceSignatureInput = {
@@ -19,13 +17,43 @@ export type DeviceSignatureInput = {
   consentText?: string;
   locationStatus?: DemoSignature["locationStatus"];
   signedAt?: string;
+  id?: string;
 };
 
-export async function listDeviceSignatures(shiftId = "shift-today") {
-  if (hasSupabaseServer()) {
+type UserPilotContext = PilotContext & { accessToken: string };
+
+function canUseUserSupabase(context?: PilotContext): context is UserPilotContext {
+  const mode = process.env.NEXT_PUBLIC_BACKEND_MODE || process.env.BACKEND_MODE || "demo";
+  return Boolean(
+    context?.mode === "supabase" &&
+      context.accessToken &&
+      getSupabaseConfig()?.anonKey &&
+      ["supabase", "supabase-pilot", "live"].includes(mode)
+  );
+}
+
+async function userRest<T>(context: UserPilotContext, path: string, init: RequestInit = {}) {
+  return supabaseUserRest<T>(path, context.accessToken, init);
+}
+
+async function resolveShift(context: UserPilotContext, shiftId: string) {
+  const rows = await userRest<Array<{ id: string; external_id?: string; organization_id: string }>>(
+    context,
+    `/rest/v1/shifts?organization_id=eq.${encodeURIComponent(context.organizationId)}&or=(external_id.eq.${encodeURIComponent(shiftId)},id.eq.${encodeURIComponent(shiftId)})&select=id,external_id,organization_id&limit=1`
+  );
+  return rows[0] || null;
+}
+
+export async function listDeviceSignatures(shiftId = "shift-today", context?: PilotContext) {
+  if (canUseUserSupabase(context)) {
     try {
-      const rows = await supabaseRest<Array<Record<string, unknown>>>(`/rest/v1/signatures?shift_id=eq.${DEMO_SHIFT_UUID}&select=*&order=signed_at.desc`);
-      return rows.map(mapDbSignature);
+      const shift = await resolveShift(context, shiftId);
+      if (!shift) return [];
+      const rows = await userRest<Array<Record<string, unknown>>>(
+        context,
+        `/rest/v1/signatures?organization_id=eq.${encodeURIComponent(context.organizationId)}&shift_id=eq.${encodeURIComponent(shift.id)}&select=*&order=signed_at.desc`
+      );
+      return rows.map((row) => mapDbSignature(row, shiftId));
     } catch (error) {
       if (shouldFailInsteadOfFallback()) throw error;
       console.warn("Supabase signature list failed", error);
@@ -35,10 +63,12 @@ export async function listDeviceSignatures(shiftId = "shift-today") {
   return local.filter((item) => item.shiftId === shiftId);
 }
 
-export async function createDeviceSignature(input: DeviceSignatureInput, actorUserId = DEMO_EMPLOYEE_UUID) {
+export async function createDeviceSignature(input: DeviceSignatureInput, context?: PilotContext) {
+  const signedAt = input.signedAt || nowIso();
+  const shiftId = input.shiftId || "shift-today";
   const signature: DemoSignature = {
-    id: `sig-${Date.now()}`,
-    shiftId: input.shiftId || "shift-today",
+    id: input.id || `sig-${crypto.randomUUID()}`,
+    shiftId,
     signedBy: input.signerName,
     signerName: input.signerName,
     signerRole: input.signerRole || "employee",
@@ -48,22 +78,26 @@ export async function createDeviceSignature(input: DeviceSignatureInput, actorUs
     consentText: input.consentText || "Ich bestätige die dokumentierte Leistung / Abnahme auf diesem Gerät.",
     locationStatus: input.locationStatus || "not_requested",
     createdAt: nowIso(),
-    signedAt: input.signedAt || nowIso(),
-    signatureHash: createHash("sha256").update(JSON.stringify({ shiftId: input.shiftId || "shift-today", signerName: input.signerName, imageUrl: input.imageUrl, signedAt: input.signedAt || nowIso() })).digest("hex"),
-    reportId: "report-shift-today",
-    snapshotId: "snapshot-shift-today"
+    signedAt,
+    signatureHash: createHash("sha256")
+      .update(JSON.stringify({ shiftId, signerName: input.signerName, imageUrl: input.imageUrl || null, signedAt }))
+      .digest("hex"),
+    reportId: `report-${shiftId}`,
+    snapshotId: `snapshot-${shiftId}`
   };
 
-  if (hasSupabaseServer()) {
+  if (canUseUserSupabase(context)) {
     try {
-      const rows = await supabaseRest<Array<Record<string, unknown>>>("/rest/v1/signatures?select=*", {
+      const shift = await resolveShift(context, shiftId);
+      if (!shift) throw new Error("Einsatz wurde nicht gefunden oder ist nicht zugänglich.");
+      const rows = await userRest<Array<Record<string, unknown>>>(context, "/rest/v1/signatures?select=*", {
         method: "POST",
         headers: { prefer: "return=representation" },
         body: JSON.stringify({
           external_id: signature.id,
-          organization_id: DEMO_ORG_UUID,
-          shift_id: DEMO_SHIFT_UUID,
-          signed_by: actorUserId,
+          organization_id: context.organizationId,
+          shift_id: shift.id,
+          signed_by: context.userId,
           signer_name: signature.signerName,
           signer_role: signature.signerRole,
           signature_method: signature.signatureMethod,
@@ -73,23 +107,23 @@ export async function createDeviceSignature(input: DeviceSignatureInput, actorUs
           location_status: signature.locationStatus,
           signed_at: signature.signedAt,
           signature_hash: signature.signatureHash,
-          report_id: signature.reportId,
-          snapshot_id: signature.snapshotId
+          report_external_id: signature.reportId,
+          snapshot_external_id: signature.snapshotId
         })
       });
-      await supabaseRest("/rest/v1/audit_logs", {
+      await userRest(context, "/rest/v1/audit_logs", {
         method: "POST",
         body: JSON.stringify({
-          organization_id: DEMO_ORG_UUID,
-          actor_user_id: actorUserId,
-          actor_role: signature.signerRole || "employee",
+          organization_id: context.organizationId,
+          actor_user_id: context.userId,
+          actor_role: context.role,
           action_type: "Vor-Ort-Unterschrift gespeichert",
           entity_type: "signature",
           entity_external_id: signature.id,
           after_value: signature
         })
       }).catch(() => undefined);
-      return rows[0] ? mapDbSignature(rows[0]) : signature;
+      return rows[0] ? mapDbSignature(rows[0], shiftId) : signature;
     } catch (error) {
       if (shouldFailInsteadOfFallback()) throw error;
       console.warn("Supabase signature create failed", error);
@@ -100,10 +134,10 @@ export async function createDeviceSignature(input: DeviceSignatureInput, actorUs
   return signature;
 }
 
-function mapDbSignature(row: Record<string, unknown>): DemoSignature {
+function mapDbSignature(row: Record<string, unknown>, shiftId: string): DemoSignature {
   return {
-    id: String(row.external_id || row.id || `sig-${Date.now()}`),
-    shiftId: "shift-today",
+    id: String(row.external_id || row.id || `sig-${crypto.randomUUID()}`),
+    shiftId,
     signedBy: String(row.signer_name || row.signed_by || "Unbekannt"),
     signerName: String(row.signer_name || "Unbekannt"),
     signerRole: String(row.signer_role || "employee") as DemoSignature["signerRole"],
@@ -115,7 +149,7 @@ function mapDbSignature(row: Record<string, unknown>): DemoSignature {
     createdAt: String(row.created_at || row.signed_at || nowIso()),
     signedAt: row.signed_at ? String(row.signed_at) : undefined,
     signatureHash: row.signature_hash ? String(row.signature_hash) : undefined,
-    reportId: row.report_id ? String(row.report_id) : undefined,
-    snapshotId: row.snapshot_id ? String(row.snapshot_id) : undefined
+    reportId: row.report_external_id ? String(row.report_external_id) : undefined,
+    snapshotId: row.snapshot_external_id ? String(row.snapshot_external_id) : undefined
   };
 }

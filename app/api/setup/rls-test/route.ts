@@ -1,26 +1,26 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/api-security";
-import { hasSupabaseServer, supabaseRest } from "@/lib/supabase-rest";
+import { getSupabaseConfig, supabaseUserRest } from "@/lib/supabase-rest";
 import { appendJsonItem } from "@/lib/server-store";
 import { buildRlsTestPlan } from "@/lib/rls-test-matrix";
 import { emitDomainEvent } from "@/lib/domain-events";
 
 export async function GET() {
   const auth = await requireApiRole(["service_admin", "platform_admin"]);
-  if (!auth.ok && process.env.AUTH_GUARD === "strict") return auth.response;
+  if (!auth.ok) return auth.response;
   const plan = buildRlsTestPlan();
   const checks = [];
   for (const scenario of plan.scenarios) {
     let status: "manual" | "pass" | "warn" | "fail" = "manual";
     let detail = "Mit echtem Supabase-Auth-JWT für diese Rolle ausführen.";
-    if (hasSupabaseServer()) {
+    if (auth.session.mode === "supabase" && auth.session.accessToken && getSupabaseConfig()?.anonKey) {
       try {
-        await supabaseRest(`/rest/v1/${scenario.tableName}?select=*&limit=1`);
-        status = "warn";
-        detail = "Service-Role Endpoint erreichbar. Finale Allow/Deny-Erwartung muss mit Nutzer-JWT geprüft werden.";
+        await supabaseUserRest(`/rest/v1/${scenario.tableName}?select=*&limit=1`, auth.session.accessToken);
+        status = scenario.expectation === "allow" ? "pass" : "fail";
+        detail = scenario.expectation === "allow" ? "Zugriff mit dem aktuellen Nutzer-JWT erlaubt." : "Zugriff war entgegen der Erwartung möglich.";
       } catch (error) {
-        status = scenario.expectation === "deny" ? "warn" : "fail";
-        detail = error instanceof Error ? error.message : "Endpoint nicht erreichbar.";
+        status = scenario.expectation === "deny" ? "pass" : "fail";
+        detail = scenario.expectation === "deny" ? "Zugriff mit dem aktuellen Nutzer-JWT wie erwartet abgewiesen." : (error instanceof Error ? error.message : "Endpoint nicht erreichbar.");
       }
     }
     checks.push({ ...scenario, status, detail });

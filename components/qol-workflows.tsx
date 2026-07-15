@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { areas, checklist, customers, organizations, serviceObjects } from "@/lib/demo-data";
+import { areas, checklist, organizations, serviceObjects } from "@/lib/demo-data";
 import { useDemoState } from "@/lib/demo-state";
 import { Badge, ButtonLink, Card, KpiCard, PageHeader, ProgressBar, EmptyState } from "./ui";
 import { GlobalSearch, buildSearchIndex, searchItems } from "./global-search";
@@ -36,7 +36,7 @@ function usePinnedObjects() {
   function toggle(id: string) {
     setPins((current) => {
       const next = current.includes(id) ? current.filter((item) => item !== id) : [id, ...current].slice(0, 6);
-      try { window.localStorage.setItem("cleancheck:pinned-objects", JSON.stringify(next)); } catch { undefined; }
+      try { window.localStorage.setItem("cleancheck:pinned-objects", JSON.stringify(next)); } catch { /* local storage is optional */ }
       return next;
     });
   }
@@ -191,7 +191,6 @@ export function WorkflowAutomationPage() {
   const [selected, setSelected] = useState(state.defects[0]?.id || "");
   const [offerStatus, setOfferStatus] = useState("Bereit: Aus einem Mangel kann eine Maßnahme oder Zusatzleistung entstehen.");
   const defect = state.defects.find((item) => item.id === selected) || state.defects[0];
-  const flow = ["Mangel erkannt", "interne Aufgabe", "Kunde sieht Maßnahme", "Zusatzleistung anfragen", "Angebot vorbereiten", "Bericht/Rechnung später"];
   return (
     <>
       <PageHeader title="Workflow Center" subtitle="QoL für echte Arbeit: Mangel → Aktion → Angebot, E2E-Hauptflow und wiederkehrende Einsatzregeln." action={<ButtonLink href="/admin/defects">Mängel öffnen</ButtonLink>} />
